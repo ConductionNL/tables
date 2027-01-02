@@ -11,14 +11,16 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\AuditLog\Operation;
+use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\FilterSet;
+use OCA\Tables\Model\SortRuleSet;
 use OCA\Tables\Model\ViewUpdateInput;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -58,7 +60,7 @@ final class ViewServiceAuditLogTest extends TestCase {
 			$this->createMock(UserHelper::class),
 			$this->createMock(FavoritesService::class),
 			$this->createMock(IEventDispatcher::class),
-			$this->createMock(ContextService::class),
+			$this->createMock(ApplicationService::class),
 			$this->createMock(IL10N::class),
 			$this->createMock(FederationService::class),
 			$this->createMock(ActivityManager::class),
@@ -129,6 +131,49 @@ final class ViewServiceAuditLogTest extends TestCase {
 			]);
 
 		$this->service->update(8, new ViewUpdateInput(filterSet: FilterSet::createFromInputArray([])), 'alice', true);
+	}
+
+	public function testUpdateRefusesFilterAndSortOnJsonColumn(): void {
+		$json = new Column();
+		$json->setId(7);
+		$json->setTitle('Payload');
+		$json->setType(Column::TYPE_JSON);
+		$service = $this->getMockBuilder(ViewService::class)
+			->setConstructorArgs([
+				$this->permissionsService,
+				$this->createMock(LoggerInterface::class),
+				'alice',
+				$this->mapper,
+				$this->createMock(ShareService::class),
+				$this->createMock(RowService::class),
+				$this->createMock(UserHelper::class),
+				$this->createMock(FavoritesService::class),
+				$this->createMock(IEventDispatcher::class),
+				$this->createMock(ApplicationService::class),
+				$this->createMock(IL10N::class),
+				$this->createMock(FederationService::class),
+				$this->createMock(ActivityManager::class),
+				$this->auditLogService,
+			])
+			->onlyMethods(['findManagedColumns'])
+			->getMock();
+		$service->method('findManagedColumns')->willReturn([$json]);
+		$this->mapper->method('find')->with(8)->willReturn($this->createView());
+		$this->mapper->expects($this->never())->method('update');
+		$this->permissionsService->method('canManageView')->willReturn(true);
+
+		$inputs = [
+			new ViewUpdateInput(filterSet: FilterSet::createFromInputArray([[['columnId' => 7, 'operator' => 'contains', 'value' => 'x']]])),
+			new ViewUpdateInput(sortRuleSet: SortRuleSet::createFromInputArray([['columnId' => 7, 'mode' => 'ASC']])),
+		];
+		foreach ($inputs as $input) {
+			try {
+				$service->update(8, $input, 'alice', true);
+				$this->fail('A json column must be refused');
+			} catch (BadRequestError $e) {
+				$this->assertStringContainsString('holds JSON values', $e->getMessage());
+			}
+		}
 	}
 
 	public function testUpdateTitleDoesNotLog(): void {

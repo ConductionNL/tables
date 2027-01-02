@@ -9,10 +9,14 @@ namespace OCA\Tables\Model;
 
 use ArrayAccess;
 use Iterator;
+use OCA\Tables\Errors\BadRequestError;
+use function array_key_exists;
+use function ctype_digit;
 use function current;
 use function key;
 use function next;
 use function reset;
+use function sprintf;
 
 /**
  * @template-implements ArrayAccess<mixed, array{'columnId': int, 'value': mixed}>
@@ -84,11 +88,42 @@ class RowDataInput implements ArrayAccess, Iterator {
 		reset($this->data);
 	}
 
+	/**
+	 * Takes the cells either as a list of {columnId, value} objects, or keyed by column id
+	 * as row create and the OpenAPI document describe them. The form is decided once for the
+	 * whole array, so a keyed value that happens to hold a columnId key stays that value.
+	 *
+	 * @throws BadRequestError when a key is no column id
+	 */
 	public static function fromArray(array $data): self {
 		$newRowData = new RowDataInput();
-		foreach ($data as $value) {
-			$newRowData->add((int)$value['columnId'], $value['value']);
+		if (self::isListForm($data)) {
+			foreach ($data as $entry) {
+				$newRowData->add((int)$entry[self::DATA_KEY], $entry[self::DATA_VAL] ?? null);
+			}
+			return $newRowData;
+		}
+		foreach ($data as $key => $value) {
+			if (!is_int($key) && !ctype_digit($key)) {
+				throw new BadRequestError(sprintf('%s is not a column id.', $key));
+			}
+			$newRowData->add((int)$key, $value);
 		}
 		return $newRowData;
+	}
+
+	/**
+	 * Whether the cells are a list in which every entry is a {columnId, value} object.
+	 */
+	private static function isListForm(array $data): bool {
+		if ($data === [] || !array_is_list($data)) {
+			return false;
+		}
+		foreach ($data as $entry) {
+			if (!is_array($entry) || !array_key_exists(self::DATA_KEY, $entry)) {
+				return false;
+			}
+		}
+		return true;
 	}
 }

@@ -1,0 +1,550 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "case_management",
+        "name": "Case management",
+        "icon": "apps",
+        "description": "Register cases, their type and who handles them, with a deadline per case."
+    },
+    "tables": [
+        {
+            "slug": "case_types",
+            "title": "Case types",
+            "emoji": "🗂️",
+            "description": "The kinds of case you handle and how many days each may take.",
+            "columns": [
+                {
+                    "technicalName": "name",
+                    "title": "Name",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": true,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "days",
+                    "title": "Days allowed",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "numberMin": 0,
+                        "numberDecimals": 0
+                    }
+                }
+            ],
+            "views": []
+        },
+        {
+            "slug": "cases",
+            "title": "Cases",
+            "emoji": "📁",
+            "description": "One row per case.",
+            "columns": [
+                {
+                    "technicalName": "title",
+                    "title": "Title",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": true,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "handler",
+                    "title": "Handler",
+                    "type": "usergroup",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "usergroupMultipleItems": false,
+                        "usergroupSelectUsers": true,
+                        "usergroupSelectGroups": false,
+                        "usergroupSelectTeams": false,
+                        "showUserStatus": false
+                    }
+                },
+                {
+                    "technicalName": "deadline",
+                    "title": "Deadline",
+                    "type": "datetime",
+                    "subtype": "date",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {}
+                },
+                {
+                    "technicalName": "status",
+                    "title": "Status",
+                    "type": "selection",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "selectionOptions": [
+                            {
+                                "id": 1,
+                                "label": "Open",
+                                "uuid": "01a2c706-eece-7109-9be3-8661a62d87e1"
+                            },
+                            {
+                                "id": 2,
+                                "label": "In progress",
+                                "uuid": "01a2c706-eece-7109-9be3-8661a6bfadcc"
+                            },
+                            {
+                                "id": 3,
+                                "label": "Closed",
+                                "uuid": "01a2c706-eece-7109-9be3-8661a7198f54"
+                            }
+                        ],
+                        "selectionDefault": "1"
+                    }
+                },
+                {
+                    "technicalName": "documents",
+                    "title": "Documents",
+                    "type": "file",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "Files that belong to the case.",
+                    "settings": {}
+                },
+                {
+                    "technicalName": "parties",
+                    "title": "Parties",
+                    "type": "text",
+                    "subtype": "contact",
+                    "mandatory": false,
+                    "description": "The people and organisations involved in the case.",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "department",
+                    "title": "Department",
+                    "type": "usergroup",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "The department that handles the case.",
+                    "settings": {
+                        "usergroupMultipleItems": false,
+                        "usergroupSelectUsers": false,
+                        "usergroupSelectGroups": true,
+                        "usergroupSelectTeams": false,
+                        "showUserStatus": false
+                    }
+                },
+                {
+                    "technicalName": "description",
+                    "title": "Description",
+                    "type": "text",
+                    "subtype": "long",
+                    "mandatory": false,
+                    "description": "What happened, in the words of whoever reported it.",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "reporter_email",
+                    "title": "Reporter's email",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": false,
+                    "description": "Where to reach the person who reported the case.",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "case_type",
+                    "title": "Case type",
+                    "type": "relation",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {},
+                    "relation": {
+                        "type": "table",
+                        "target": {
+                            "table": "case_types"
+                        },
+                        "labelColumn": "name"
+                    }
+                }
+            ],
+            "views": [
+                {
+                    "technicalName": "my_department",
+                    "title": "My department's cases",
+                    "emoji": "🏢",
+                    "description": "The cases of the departments you belong to.",
+                    "columns": [
+                        "title",
+                        "case_type",
+                        "handler",
+                        "deadline",
+                        "status",
+                        "documents",
+                        "department"
+                    ],
+                    "filter": [
+                        [
+                            {
+                                "column": "department",
+                                "operator": "contains",
+                                "value": "@me"
+                            }
+                        ]
+                    ],
+                    "sort": [
+                        {
+                            "column": "deadline",
+                            "mode": "ASC"
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "dependencies": [],
+    "nodes": [
+        {
+            "type": "table",
+            "table": "case_types",
+            "permissions": 1
+        },
+        {
+            "type": "table",
+            "table": "cases",
+            "permissions": 1
+        },
+        {
+            "type": "view",
+            "table": "cases",
+            "view": "my_department",
+            "permissions": 1
+        }
+    ],
+    "pages": [
+        {
+            "slug": "dashboard",
+            "type": "startpage",
+            "title": "Home",
+            "icon": "home",
+            "description": null,
+            "widgets": [
+                {
+                    "type": "header",
+                    "title": null,
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 2
+                    },
+                    "settings": {
+                        "color": "primary",
+                        "heading": "Cases",
+                        "subheading": "Every open case, its type, handler and deadline.",
+                        "textAlign": "start"
+                    },
+                    "source": null
+                },
+                {
+                    "type": "stat",
+                    "title": "Open cases",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "count",
+                        "field": "",
+                        "filter": [
+                            {
+                                "field": "status",
+                                "operator": "is-not-equal",
+                                "value": "3"
+                            }
+                        ],
+                        "pageFilter": "ignore"
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                },
+                {
+                    "type": "data",
+                    "title": "Cases",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {
+                        "pageSize": "50",
+                        "titleField": ""
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                },
+                {
+                    "type": "chart",
+                    "title": "Cases per status",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 12,
+                        "width": 6,
+                        "height": 5
+                    },
+                    "settings": {
+                        "aggregate": "count",
+                        "bucket": "none",
+                        "chartType": "pie",
+                        "field": "",
+                        "filter": [],
+                        "groupBy": "status",
+                        "pageFilter": "ignore"
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "case",
+            "type": "detail",
+            "title": "Case",
+            "icon": null,
+            "description": "One case with its type, handler, deadline, parties and documents.",
+            "source": {
+                "table": "cases"
+            },
+            "sidebar": null,
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Case",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {
+                        "pageSize": "50",
+                        "titleField": ""
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "new_case",
+            "type": "form",
+            "title": "New case",
+            "icon": null,
+            "description": "Register a case.",
+            "source": {
+                "table": "cases"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "The case",
+                        "columns": [
+                            "title",
+                            "case_type",
+                            "deadline"
+                        ]
+                    },
+                    {
+                        "title": "Who handles it",
+                        "columns": [
+                            "handler",
+                            "department",
+                            "parties"
+                        ]
+                    },
+                    {
+                        "title": "Documents",
+                        "columns": [
+                            "documents"
+                        ]
+                    }
+                ],
+                "afterSubmit": "open",
+                "confirmation": null
+            },
+            "widgets": []
+        },
+        {
+            "slug": "report_a_case",
+            "type": "form",
+            "title": "Report a case",
+            "icon": null,
+            "description": "Tell us what happened. You do not need an account, and we answer within a week.",
+            "source": {
+                "table": "cases"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "What happened",
+                        "columns": [
+                            "title",
+                            "description"
+                        ]
+                    },
+                    {
+                        "title": "How we reach you",
+                        "columns": [
+                            "reporter_email"
+                        ]
+                    }
+                ],
+                "afterSubmit": "confirm",
+                "confirmation": "Thank you. We have received your report."
+            },
+            "widgets": []
+        },
+        {
+            "slug": "case_type",
+            "type": "detail",
+            "title": "Case type",
+            "icon": null,
+            "description": "One case type with the days it allows and every case of that type.",
+            "source": {
+                "table": "case_types"
+            },
+            "sidebar": null,
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Case type",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 4
+                    },
+                    "settings": {
+                        "pageSize": "50",
+                        "titleField": ""
+                    },
+                    "source": {
+                        "table": "case_types"
+                    }
+                },
+                {
+                    "type": "relatedrows",
+                    "title": "Cases of this type",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 6
+                    },
+                    "settings": {
+                        "direction": "in",
+                        "relationField": "case_type",
+                        "titleField": "title"
+                    },
+                    "source": {
+                        "table": "cases"
+                    }
+                }
+            ]
+        }
+    ],
+    "menu": [
+        {
+            "parent": null,
+            "title": "Home",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "dashboard"
+            }
+        },
+        {
+            "parent": null,
+            "title": "New case",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "new_case"
+            }
+        },
+        {
+            "parent": null,
+            "title": "Report a case",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "report_a_case"
+            }
+        },
+        {
+            "parent": null,
+            "title": "My department's cases",
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "cases",
+                "view": "my_department"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "cases"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "case_types"
+            }
+        }
+    ],
+    "links": []
+}

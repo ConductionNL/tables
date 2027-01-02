@@ -10,7 +10,7 @@ namespace OCA\Tables\Command;
 
 use OC\Core\Command\Base;
 use OCA\Tables\Errors\InternalError;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCP\DB\Exception;
 use OCP\IConfig;
 use Psr\Log\LoggerInterface;
@@ -22,7 +22,7 @@ use function json_encode;
 
 class ListContexts extends Base {
 	public function __construct(
-		protected ContextService $contextService,
+		protected ApplicationService $applicationService,
 		protected LoggerInterface $logger,
 		private readonly IConfig $config,
 	) {
@@ -49,7 +49,7 @@ class ListContexts extends Base {
 		}
 
 		try {
-			$contexts = $this->contextService->findAll($userId);
+			$contexts = $this->applicationService->findAll($userId);
 		} catch (InternalError|Exception $e) {
 			$output->writeln('Error while reading contexts from DB.');
 			$this->logger->warning('Following error occurred during executing occ command "{class}"',

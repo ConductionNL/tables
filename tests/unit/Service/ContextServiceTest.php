@@ -9,12 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\Column;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -30,6 +32,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\IL10N;
@@ -43,7 +46,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class ContextServiceTest extends TestCase {
-	private ContextService $service;
+	private ApplicationService $service;
 	private MockObject $contextMapper;
 	private MockObject $contextNodeRelMapper;
 	private MockObject $pageMapper;
@@ -57,10 +60,15 @@ final class ContextServiceTest extends TestCase {
 	private MockObject $widgetService;
 	private MockObject $dbConnection;
 	private MockObject $menuItemMapper;
+	private ColumnMapper&MockObject $columnMapper;
 	private MockObject $menuService;
+	private ShareService&MockObject $shareService;
+	private MockObject $pageFilterService;
 	private MockObject $permissionsService;
 	private MockObject $tableMapper;
 	private MockObject $viewMapper;
+	private ApplicationSettingsService&MockObject $contextSettingsService;
+	private ApplicationPreferencesService&MockObject $contextPreferencesService;
 	/** @var array<class-string, object> services replaced for a test, with the originals */
 	private array $replacedServices = [];
 	/** @var list<mixed> */
@@ -69,12 +77,12 @@ final class ContextServiceTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->contextMapper->method('lock')->willReturnCallback(function (int $contextId): bool {
 			$this->calls[] = 'lock ' . $contextId;
 			return $this->contextExists;
 		});
-		$this->contextNodeRelMapper = $this->createMock(ContextNodeRelationMapper::class);
+		$this->contextNodeRelMapper = $this->createMock(ApplicationNodeRelationMapper::class);
 		$this->pageMapper = $this->createMock(PageMapper::class);
 		$this->pageContentMapper = $this->createMock(PageContentMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
@@ -87,11 +95,15 @@ final class ContextServiceTest extends TestCase {
 		$this->widgetService = $this->createMock(WidgetService::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$shareService = $this->createMock(ShareService::class);
+		$this->shareService = $this->createMock(ShareService::class);
 		$navigationManager = $this->createMock(INavigationManager::class);
 		$urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
+		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->menuService = $this->createMock(MenuService::class);
+		$this->contextSettingsService = $this->createMock(ApplicationSettingsService::class);
+		$this->contextPreferencesService = $this->createMock(ApplicationPreferencesService::class);
+		$this->pageFilterService = $this->createMock(PageFilterService::class);
 
 		$this->serviceArguments = [
 			$this->contextMapper,
@@ -103,7 +115,7 @@ final class ContextServiceTest extends TestCase {
 			$this->userManager,
 			$this->auditLogService,
 			$this->dbConnection,
-			$shareService,
+			$this->shareService,
 			false,
 			$navigationManager,
 			$urlGenerator,
@@ -113,8 +125,12 @@ final class ContextServiceTest extends TestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->contextSettingsService,
+			$this->contextPreferencesService,
+			$this->pageFilterService,
+			$this->columnMapper,
 		];
-		$this->service = new ContextService(...$this->serviceArguments);
+		$this->service = new ApplicationService(...$this->serviceArguments);
 	}
 
 	protected function tearDown(): void {
@@ -148,12 +164,28 @@ final class ContextServiceTest extends TestCase {
 		$container->registerService($class, static fn (): object => $service);
 	}
 
+	public function testAnApplicationSaysWhetherTheUserMayManageIt(): void {
+		$managed = new Application();
+		$managed->setId(7);
+		$read = new Application();
+		$read->setId(8);
+		$this->contextMapper->method('findAll')->willReturn([$managed, $read]);
+		$this->contextMapper->method('findById')->willReturnCallback(fn (int $id): Application => $id === 7 ? $managed : $read);
+		$this->pageMapper->method('findGroupsByContextId')->willReturn([]);
+		$this->permissionsService->method('canManageContext')->willReturnCallback(static fn (Application $context, string $userId): bool => $context->getId() === 7 && $userId === 'bob');
+
+		$listed = $this->service->findAll('bob');
+		$this->assertSame([true, false], array_map(static fn (Application $context): ?bool => $context->jsonSerialize()['canManage'] ?? null, $listed));
+		$this->assertTrue($this->service->findById(7, 'bob')->jsonSerialize()['canManage']);
+		$this->assertFalse($this->service->findById(8, 'bob')->jsonSerialize()['canManage']);
+	}
+
 	public function testTransferLogsPreviousAndNewOwner(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->setId(7);
 		$context->setSlug('crm');
 		$context->setOwnerId('alice');
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$this->contextMapper->method('findById')->with(7)->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
 		$this->userManager->method('userExists')->with('bob')->willReturn(true);
@@ -166,11 +198,11 @@ final class ContextServiceTest extends TestCase {
 				['contextId' => 7, 'toUserId' => 'bob', 'fromUserId' => 'alice'],
 			);
 
-		$this->service->transfer(7, 'bob', Application::OWNER_TYPE_USER);
+		$this->service->transfer(7, 'bob', AppInfo::OWNER_TYPE_USER);
 	}
 
 	public function testUpdateReordersStartPageContentsFromSubmittedNodes(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => [
@@ -265,7 +297,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testAFailedOrderWriteFailsTheUpdateAndIsNotLogged(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1],
@@ -290,20 +322,20 @@ final class ContextServiceTest extends TestCase {
 	public static function addedNodePermissions(): array {
 		return [
 			'given' => [['id' => 13, 'type' => 0, 'permissions' => 5], 5],
-			'omitted' => [['id' => 13, 'type' => 0], Application::PERMISSION_READ],
+			'omitted' => [['id' => 13, 'type' => 0], AppInfo::PERMISSION_READ],
 		];
 	}
 
 	#[DataProvider('addedNodePermissions')]
 	public function testTheAuditEntryOfAnAddedNodeHasItsPermissions(array $node, int $expectedPermissions): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([]);
 		$context->setPages([301 => ['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'content' => []]]);
 		$this->contextMapper->method('findById')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
 			$relation->id = 103;
 			return $relation;
 		});
@@ -360,7 +392,7 @@ final class ContextServiceTest extends TestCase {
 	 * @return array{\ArrayObject<int, int>, \ArrayObject<int, int>} the inserted orders and the updated orders by content id
 	 */
 	private function expectNodeAddedToContext(int $insertedOrder, array $updatedContentIds): array {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1],
@@ -377,7 +409,7 @@ final class ContextServiceTest extends TestCase {
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
 		$this->contextNodeRelMapper->expects($this->once())
 			->method('insert')
-			->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+			->willReturnCallback(static function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
 				$relation->id = 102;
 				return $relation;
 			});
@@ -411,7 +443,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testUpdateLogsRemovedNodes(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1],
@@ -419,7 +451,7 @@ final class ContextServiceTest extends TestCase {
 		$context->setPages([]);
 		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->id = 101;
 		$nodeRelation->setContextId(7);
 		$this->contextNodeRelMapper->method('findById')->with(101)->willReturn($nodeRelation);
@@ -438,13 +470,13 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testATableAddedLaterGetsNoWidgetOfItsOwn(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setPages([3 => ['id' => 3, 'page_type' => Page::TYPE_STARTPAGE, 'content' => []], 4 => ['id' => 4, 'page_type' => Page::TYPE_GRID, 'content' => []]]);
 		$this->contextMapper->method('findById')->willReturn($context);
 		$this->pageContentMapper->method('findByPageAndNodeRelation')->willReturn(null);
 		$this->pageContentMapper->method('insert')->willReturnArgument(0);
-		$relation = new ContextNodeRelation();
+		$relation = new ApplicationNodeRelation();
 		$relation->id = 55;
 		$relation->setContextId(7);
 		// the tables widget of the start page lists it
@@ -455,7 +487,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testAnUpdateRefusedForAnAddedNodeRemovesNothing(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1]]);
 		$context->setPages([]);
@@ -470,7 +502,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testUpdateLogsNodePermissionChanges(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 1],
@@ -478,7 +510,7 @@ final class ContextServiceTest extends TestCase {
 		$context->setPages([]);
 		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->id = 101;
 		$nodeRelation->setNodeType(0);
 		$nodeRelation->setNodeId(11);
@@ -502,7 +534,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testUpdateKeepsThePermissionsOfAKeptNodeWithoutPermissions(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7],
@@ -528,7 +560,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testUpdateKeepsThePermissionsOfAKeptNodeGivenWithItsSlugOnly(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7, 'slug' => 'clients'],
@@ -547,7 +579,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testUpdateRevokesThePermissionsOfAKeptNodeGivenZero(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([
 			101 => ['id' => 101, 'node_type' => 0, 'node_id' => 11, 'permissions' => 7],
@@ -555,7 +587,7 @@ final class ContextServiceTest extends TestCase {
 		$context->setPages([]);
 		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->id = 101;
 		$nodeRelation->setNodeType(0);
 		$nodeRelation->setNodeId(11);
@@ -579,7 +611,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testCreateLogsCriticalAction(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
@@ -595,11 +627,11 @@ final class ContextServiceTest extends TestCase {
 				'nodes' => [],
 			]);
 
-		$this->service->create('Projects', 'icon', '', [], 'alice', Application::OWNER_TYPE_USER);
+		$this->service->create('Projects', 'icon', '', [], 'alice', AppInfo::OWNER_TYPE_USER);
 	}
 
 	public function testCreateGivesANodeWithoutPermissionsReadPermissions(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
@@ -607,7 +639,7 @@ final class ContextServiceTest extends TestCase {
 		$insertedRelation = null;
 		$this->contextNodeRelMapper->expects($this->once())
 			->method('insert')
-			->willReturnCallback(static function (ContextNodeRelation $relation) use (&$insertedRelation): ContextNodeRelation {
+			->willReturnCallback(static function (ApplicationNodeRelation $relation) use (&$insertedRelation): ApplicationNodeRelation {
 				$relation->id = 101;
 				$insertedRelation = $relation;
 				return $relation;
@@ -621,14 +653,14 @@ final class ContextServiceTest extends TestCase {
 			return $pageContent;
 		});
 
-		$this->service->create('Projects', 'icon', '', [['id' => 5, 'type' => 0]], 'alice', Application::OWNER_TYPE_USER);
+		$this->service->create('Projects', 'icon', '', [['id' => 5, 'type' => 0]], 'alice', AppInfo::OWNER_TYPE_USER);
 
-		self::assertInstanceOf(ContextNodeRelation::class, $insertedRelation);
-		self::assertSame(Application::PERMISSION_READ, $insertedRelation->getPermissions());
+		self::assertInstanceOf(ApplicationNodeRelation::class, $insertedRelation);
+		self::assertSame(AppInfo::PERMISSION_READ, $insertedRelation->getPermissions());
 	}
 
 	public function testCreateSkipsANodeThatFailsToBeAddedAndLogsIt(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
@@ -647,13 +679,13 @@ final class ContextServiceTest extends TestCase {
 					&& $logContext['nid'] === 5),
 			);
 
-		$context = $this->service->create('Projects', 'icon', '', [['id' => 5, 'type' => 0]], 'alice', Application::OWNER_TYPE_USER);
+		$context = $this->service->create('Projects', 'icon', '', [['id' => 5, 'type' => 0]], 'alice', AppInfo::OWNER_TYPE_USER);
 
 		self::assertSame([], $context->getNodes());
 	}
 
 	public function testDeleteLogsCriticalAction(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 9;
 		$context->setOwnerId('alice');
 		$this->contextMapper->method('findById')->with(9, 'alice')->willReturn($context);
@@ -669,7 +701,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testASecondDeleteOfTheSameApplicationIsNotFoundAndNotLogged(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 9;
 		$this->contextMapper->method('findById')->with(9, 'alice')->willReturn($context);
 		$this->contextExists = false;
@@ -682,20 +714,93 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testDeleteRemovesTheWidgetsOfEveryPage(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
 		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
 
 		$this->widgetService->expects($this->once())->method('deleteByPageIds')->with([301, 302]);
 		$this->pageMapper->expects($this->exactly(2))->method('deleteByPageId');
+		$this->contextSettingsService->expects($this->once())->method('deleteForContext')->with(7);
+		$this->contextPreferencesService->expects($this->once())->method('deleteForContext')->with(7);
 		$this->contextMapper->expects($this->once())->method('delete')->with($context);
 
 		$this->service->delete(7, 'user-1');
 	}
 
+	public function testAMemberGetsTheApplicationWithoutThePagesOfGroupsTheyAreInNoneOf(): void {
+		$context = new Application();
+		$context->id = 7;
+		$context->setPages([1 => ['id' => 1], 2 => ['id' => 2], 3 => ['id' => 3]]);
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->permissionsService->method('canManageContext')->willReturn(false);
+		$this->permissionsService->method('getUserGroupIds')->with('bob')->willReturn(['intake']);
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([2 => '["managers"]', 3 => '["intake"]']);
+
+		$this->assertSame([1, 3], array_keys($this->service->findById(7, 'bob')->getPages()));
+	}
+
+	public function testAManagerGetsEveryPageOfTheApplicationWithItsGroups(): void {
+		$context = new Application();
+		$context->id = 7;
+		$context->setPages([1 => ['id' => 1], 2 => ['id' => 2]]);
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->permissionsService->method('canManageContext')->willReturn(true);
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([2 => '["managers"]']);
+
+		$pages = $this->service->findById(7, 'alice')->getPages();
+		$this->assertSame([1, 2], array_keys($pages));
+		$this->assertArrayNotHasKey('groups', $pages[1]);
+		$this->assertSame(['managers'], $pages[2]['groups']);
+	}
+
+	public function testTheListOfApplicationsLeavesOutThePagesAMemberMayNotSeeAndGivesManagersTheGroups(): void {
+		$member = new Application();
+		$member->id = 7;
+		$member->setPages([1 => ['id' => 1], 2 => ['id' => 2], 3 => ['id' => 3]]);
+		$managed = new Application();
+		$managed->id = 8;
+		$managed->setPages([4 => ['id' => 4], 5 => ['id' => 5]]);
+		$this->contextMapper->method('findAll')->willReturn([$member, $managed]);
+		$this->permissionsService->method('canManageContext')->willReturnCallback(static fn (Application $context): bool => $context->getId() === 8);
+		$this->permissionsService->method('getUserGroupIds')->with('bob')->willReturn(['intake']);
+		$this->pageMapper->expects($this->once())->method('findGroupsByContextIds')->with([7, 8])->willReturn([
+			7 => [2 => '["managers"]', 3 => '["intake"]'],
+			8 => [5 => '[]'],
+		]);
+
+		[$first, $second] = $this->service->findAll('bob');
+
+		$this->assertSame([1, 3], array_keys($first->getPages()));
+		$this->assertSame([4, 5], array_keys($second->getPages()));
+		$this->assertArrayNotHasKey('groups', $second->getPages()[4]);
+		$this->assertSame([], $second->getPages()[5]['groups']);
+	}
+
+	public function testDeletingAnApplicationDeletesTheLinkSharesOfItsPages(): void {
+		$context = new Application();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
+
+		$this->shareService->expects($this->once())->method('deleteAllForPages')->with([301, 302]);
+
+		$this->service->delete(7, 'user-1');
+	}
+
+	public function testDeleteForgetsThePageFiltersOfEveryPage(): void {
+		$context = new Application();
+		$context->id = 7;
+		$this->contextMapper->method('findById')->with(7, 'user-1')->willReturn($context);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([301, 302]);
+
+		$this->pageFilterService->expects($this->once())->method('deleteForPages')->with([301, 302]);
+
+		$this->service->delete(7, 'user-1');
+	}
+
 	public function testDeletingAnApplicationRemovesItsMenuLastBeforeTheApplication(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$this->contextMapper->method('findById')->willReturn($context);
 		$this->pageMapper->method('getPageIdsForContext')->willReturn([301]);
@@ -713,15 +818,15 @@ final class ContextServiceTest extends TestCase {
 
 	public static function nodeRemovals(): array {
 		return [
-			'a deleted table or view' => [static fn (ContextService $service) => $service->deleteNodeRel(11, 0)],
-			'a node taken out of an application' => [static fn (ContextService $service) => $service->removeNodeFromContextAndPages(101)],
+			'a deleted table or view' => [static fn (ApplicationService $service) => $service->deleteNodeRel(11, 0)],
+			'a node taken out of an application' => [static fn (ApplicationService $service) => $service->removeNodeFromContextAndPages(101)],
 		];
 	}
 
 	#[DataProvider('nodeRemovals')]
 	public function testANodeIsRemovedInOneOrder(\Closure $remove): void {
 		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101]);
-		$relation = new ContextNodeRelation();
+		$relation = new ApplicationNodeRelation();
 		$relation->setContextId(7);
 		$this->contextNodeRelMapper->method('findById')->willReturn($relation);
 		$calls = $this->recordCalls([
@@ -746,8 +851,37 @@ final class ContextServiceTest extends TestCase {
 		$this->service->deleteNodeRel(11, 0);
 	}
 
+	public function testADeletedTableMarksTheLinksToItBrokenInEveryApplication(): void {
+		$this->contextNodeRelMapper->method('getContextIdsForNode')->with(11, 0)->willReturn([3, 9, 3]);
+		$this->contextNodeRelMapper->method('getRelIdsForNode')->willReturn([101, 102]);
+		$this->pageMapper->method('getPageIdsForContext')->willReturnMap([[3, [30, 31]], [9, [90]]]);
+		$marked = [];
+		$this->widgetService->method('markLinksBroken')->willReturnCallback(function (array $pageIds, string $kind, string $target) use (&$marked): void {
+			$marked[] = [$pageIds, $kind, $target];
+		});
+
+		$this->service->deleteNodeRel(11, 0);
+
+		$this->assertSame([[[30, 31], 'table', '11'], [[90], 'table', '11']], $marked);
+	}
+
+	public function testAViewTakenOutOfAnApplicationMarksTheLinksToItBrokenThere(): void {
+		$relation = new ApplicationNodeRelation();
+		$relation->id = 101;
+		$relation->setContextId(7);
+		$relation->setNodeId(5);
+		$relation->setNodeType(1);
+		$this->contextNodeRelMapper->method('findById')->with(101)->willReturn($relation);
+		$this->contextNodeRelMapper->method('delete')->willReturnArgument(0);
+		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
+		$this->pageMapper->method('getPageIdsForContext')->with(7)->willReturn([70]);
+		$this->widgetService->expects($this->once())->method('markLinksBroken')->with([70], 'view', '5');
+
+		$this->service->removeNodeFromContextAndPages(101);
+	}
+
 	public function testAFailedNodeRemovalRollsBackTheDeletedSources(): void {
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->id = 101;
 		$nodeRelation->setContextId(7);
 		$this->contextNodeRelMapper->method('findById')->willReturn($nodeRelation);
@@ -777,13 +911,13 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testRemovingANodeFromAnApplicationLocksTheApplicationFirst(): void {
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->id = 101;
 		$nodeRelation->setContextId(7);
 		$this->contextNodeRelMapper->method('findById')->with(101)->willReturn($nodeRelation);
 		$this->pageContentMapper->method('findByNodeRelation')->willReturn([]);
 		$this->recordNodeRemoval();
-		$this->contextNodeRelMapper->method('delete')->willReturnCallback(function (ContextNodeRelation $relation): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('delete')->willReturnCallback(function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
 			$this->calls[] = 'relations';
 			return $relation;
 		});
@@ -803,11 +937,11 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testImportContextRemapsSourcesAndSkipsInvalidWidgets(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
 		});
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
 			$relation->id = 501;
 			return $relation;
 		});
@@ -848,7 +982,7 @@ final class ContextServiceTest extends TestCase {
 					['type' => 'data', 'title' => null, 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 999]],
 					['type' => 'text', 'title' => null, 'gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi'], 'source' => ['nodeRelId' => 101]],
 					['type' => 'header', 'title' => null, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => ['heading' => ''], 'source' => null],
-					['type' => 'chart', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
+					['type' => 'radar', 'title' => null, 'gridX' => 0, 'gridY' => 9, 'gridWidth' => 12, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => null, 'gridX' => 8, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 					['type' => 'text', 'title' => '  Notes ', 'gridX' => 6, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => [], 'source' => null],
 				],
@@ -859,13 +993,100 @@ final class ContextServiceTest extends TestCase {
 		self::assertCount(4, $inserted);
 		self::assertSame(['Notes', ['gridX' => 6, 'gridY' => 11, 'gridWidth' => 6, 'gridHeight' => 2]], [$inserted[3][2], $inserted[3][3]]);
 		self::assertSame([[600, 501, 10], [601, 501, 10]], $insertedContents, 'the archive has no start page, so a new one holds the table');
-		self::assertSame([600, 'data', 'Tasks', ['gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5], [], 501, 'star', 'Open tasks'], $inserted[0]);
+		self::assertSame([600, 'data', 'Tasks', ['gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5], ['pageSize' => '50', 'titleField' => ''], 501, 'star', 'Open tasks'], $inserted[0]);
 		self::assertNull($inserted[1][5]);
 		self::assertSame([600, 'text', null, ['gridX' => 6, 'gridY' => 7, 'gridWidth' => 6, 'gridHeight' => 2], ['text' => 'Hi'], null, null, null], $inserted[2]);
 	}
 
+	public function testAnImportedImageWidgetDropsItsFileIdAndIsSkipped(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
+			$context->id = 8;
+			return $context;
+		});
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
+			$page->id = 600;
+			return $page;
+		});
+		$inserted = [];
+		$this->widgetService->method('insertAll')->willReturnCallback(function (int $pageId, array $widgets) use (&$inserted): array {
+			$inserted = [...$inserted, ...self::widgetArgs($pageId, $widgets)];
+			return [];
+		});
+
+		$this->service->importContext([
+			'name' => 'Gallery',
+			'nodes' => [],
+			'pages' => [[
+				'id' => 301,
+				'page_type' => Page::TYPE_GRID,
+				'slug' => 'photos',
+				'widgets' => [
+					['type' => 'image', 'title' => null, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 4, 'settings' => ['file' => '4711', 'alt' => 'Team photo', 'fit' => 'cover'], 'source' => null],
+					['type' => 'text', 'title' => null, 'gridX' => 6, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi'], 'source' => null],
+				],
+			]],
+		], 'user-1', [], []);
+
+		$types = array_map(static fn (array $widget): string => $widget[1], $inserted);
+		self::assertContains('text', $types);
+		self::assertNotContains('image', $types, 'the file id of another instance never reaches this one');
+	}
+
+	public function testAnImportedLinkLeadsToTheTableOrViewItWasImportedAsAndOneThatDidNotComeAlongIsKeptBroken(): void {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
+			$context->id = 8;
+			return $context;
+		});
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
+			$relation->id = 501;
+			return $relation;
+		});
+		$pageCount = 0;
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$pageCount): Page {
+			$page->id = 600 + $pageCount++;
+			return $page;
+		});
+		$inserted = [];
+		$this->widgetService->method('insertAll')->willReturnCallback(function (int $pageId, array $widgets) use (&$inserted): array {
+			if ($pageId === 600) {
+				$inserted = [...$inserted, ...self::widgetArgs($pageId, $widgets)];
+			}
+			return [];
+		});
+		$this->logger->expects(self::atLeastOnce())->method('warning');
+
+		$link = static fn (string $label, array $target, int $gridY): array => ['type' => 'link', 'title' => null, 'gridX' => 0, 'gridY' => $gridY, 'gridWidth' => 3, 'gridHeight' => 1, 'settings' => ['label' => $label, 'link' => $target, 'variant' => 'primary'], 'source' => null];
+		$this->service->importContext([
+			'name' => 'Projects',
+			'nodes' => [['id' => 101, 'node_id' => 5, 'node_type' => 0, 'permissions' => 1], ['id' => 102, 'node_id' => 9, 'node_type' => 1, 'permissions' => 1]],
+			'pages' => [[
+				'id' => 301,
+				'page_type' => Page::TYPE_GRID,
+				'slug' => 'overview',
+				'title' => 'Overview',
+				'widgets' => [
+					$link('Tasks', ['kind' => 'table', 'target' => '5'], 0),
+					$link('Open tasks', ['kind' => 'view', 'target' => '9'], 1),
+					$link('Gone', ['kind' => 'table', 'target' => '6'], 2),
+					$link('Site', ['kind' => 'url', 'target' => 'https://example.com'], 3),
+				],
+			]],
+		], 'user-1', [5 => 77], [9 => 88]);
+
+		self::assertSame(
+			[
+				['Tasks', ['kind' => 'table', 'target' => '77']],
+				['Open tasks', ['kind' => 'view', 'target' => '88']],
+				['Gone', ['kind' => 'table', 'target' => '6', 'broken' => true]],
+				['Site', ['kind' => 'url', 'target' => 'https://example.com']],
+			],
+			array_map(static fn (array $widget): array => [$widget[4]['label'], $widget[4]['link']], $inserted),
+			'the link to table 6, which was not imported, is kept but broken, so it opens no table of this instance',
+		);
+	}
+
 	public function testANewApplicationGetsAStartPageNamedDashboard(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 7;
 			return $context;
 		});
@@ -896,7 +1117,7 @@ final class ContextServiceTest extends TestCase {
 	 */
 	#[DataProvider('startPagesOfNewApplications')]
 	public function testANewApplicationStartsWithItsWidgets(array $nodes, array $expected): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
 		});
@@ -906,7 +1127,7 @@ final class ContextServiceTest extends TestCase {
 		});
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
 		$relId = 40;
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation) use (&$relId): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation) use (&$relId): ApplicationNodeRelation {
 			$relation->id = ++$relId;
 			return $relation;
 		});
@@ -971,6 +1192,14 @@ final class ContextServiceTest extends TestCase {
 				[],
 				[80 => [$start, 'dashboard']],
 			],
+			'a roadmap page is imported, one with invalid entries is skipped' => [
+				[
+					['id' => 1, 'page_type' => $start],
+					['id' => 2, 'page_type' => Page::TYPE_ROADMAP, 'slug' => 'roadmap', 'title' => 'Roadmap', 'settings' => ['features' => [['title' => 'Export']]]],
+					['id' => 3, 'page_type' => Page::TYPE_ROADMAP, 'slug' => 'broken', 'title' => 'Broken', 'settings' => ['features' => 'not a list']],
+				],
+				[80 => [$start, 'dashboard'], 81 => [Page::TYPE_ROADMAP, 'roadmap']],
+			],
 		];
 	}
 
@@ -979,11 +1208,11 @@ final class ContextServiceTest extends TestCase {
 	 */
 	#[DataProvider('importedPages')]
 	public function testImportedPages(array $pages, array $expected): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
 		});
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation): ApplicationNodeRelation {
 			$relation->id = 501;
 			return $relation;
 		});
@@ -1024,9 +1253,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSchemeNodePermissions
-	 */
+	#[DataProvider('invalidSchemeNodePermissions')]
 	public function testASchemeImportWithInvalidNodePermissionsIsRefusedBeforeAnyWrite(mixed $permissions): void {
 		$this->tableMapper->expects($this->never())->method('findByUuid');
 		$this->viewMapper->expects($this->never())->method('findByUuid');
@@ -1053,11 +1280,9 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedNodePermissions
-	 */
+	#[DataProvider('importedNodePermissions')]
 	public function testAnImportedNodeWithoutPermissionsGetsRead(array $permissions, int $expected, bool $logged): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
 		});
@@ -1066,7 +1291,7 @@ final class ContextServiceTest extends TestCase {
 			return $page;
 		});
 		$inserted = [];
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation) use (&$inserted): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation) use (&$inserted): ApplicationNodeRelation {
 			$relation->id = 501;
 			$inserted[] = $relation->getPermissions();
 			return $relation;
@@ -1083,7 +1308,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testImportKeepsTheTitleIconAndDescriptionOfAPage(): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
@@ -1116,7 +1341,7 @@ final class ContextServiceTest extends TestCase {
 
 	#[DataProvider('importedStartPages')]
 	public function testAnImportedApplicationGetsAMenuThatOpensItsStartPage(array $pages, int $startPageId): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
@@ -1145,15 +1370,13 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedMenus
-	 */
+	#[DataProvider('importedMenus')]
 	public function testAnImportedApplicationGetsOnlyTheStartPageItemWhenItsMenuKeepsNoItemOrNoneForTheStartPage(array $kept, int $seeded, int $cleared): void {
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
 			return $context;
 		});
-		$this->contextMapper->method('findById')->willReturn(new Context());
+		$this->contextMapper->method('findById')->willReturn(new Application());
 		$this->contextNodeRelMapper->method('insert')->willReturnArgument(0);
 		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page): Page {
 			$page->id = 80;
@@ -1219,11 +1442,11 @@ final class ContextServiceTest extends TestCase {
 	 */
 	private function recordImport(): \ArrayObject {
 		$record = new \ArrayObject(['pages' => [], 'relations' => [], 'widgets' => []]);
-		$this->contextMapper->method('insert')->willReturnCallback(static function (Context $context): Context {
+		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
 			return $context;
 		});
-		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ContextNodeRelation $relation) use ($record): ContextNodeRelation {
+		$this->contextNodeRelMapper->method('insert')->willReturnCallback(static function (ApplicationNodeRelation $relation) use ($record): ApplicationNodeRelation {
 			$relation->id = 501 + count($record['relations']);
 			$record['relations'] = [...$record['relations'], $relation];
 			return $relation;
@@ -1270,10 +1493,10 @@ final class ContextServiceTest extends TestCase {
 		$exported = [
 			'name' => 'Projects',
 			'nodes' => [
-				['id' => 101, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-				['id' => 102, 'node_id' => 6, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 3],
-				['id' => 103, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
-				['id' => 104, 'node_id' => 9, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 101, 'node_id' => 5, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 102, 'node_id' => 6, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 3],
+				['id' => 103, 'node_id' => 5, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
+				['id' => 104, 'node_id' => 9, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
 			],
 			'pages' => [[
 				'id' => 301,
@@ -1299,8 +1522,8 @@ final class ContextServiceTest extends TestCase {
 
 		self::assertSame('user-1', $imported->getOwnerId());
 		self::assertSame(
-			[[Application::NODE_TYPE_TABLE, 77, 1], [Application::NODE_TYPE_TABLE, 78, 3], [Application::NODE_TYPE_VIEW, 90, 1]],
-			array_map(static fn (ContextNodeRelation $relation): array => [$relation->getNodeType(), $relation->getNodeId(), $relation->getPermissions()], $record['relations']),
+			[[AppInfo::NODE_TYPE_TABLE, 77, 1], [AppInfo::NODE_TYPE_TABLE, 78, 3], [AppInfo::NODE_TYPE_VIEW, 90, 1]],
+			array_map(static fn (ApplicationNodeRelation $relation): array => [$relation->getNodeType(), $relation->getNodeId(), $relation->getPermissions()], $record['relations']),
 		);
 		// the grid page's own contents, then the start page the archive lacked, holding every node
 		self::assertSame([501, 503, 501, 502, 503], $contents);
@@ -1315,8 +1538,8 @@ final class ContextServiceTest extends TestCase {
 		$imported = $this->service->importContext([
 			'name' => 'Projects',
 			'nodes' => [
-				['id' => 101, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_TABLE],
-				['id' => 102, 'node_id' => '6', 'node_type' => Application::NODE_TYPE_TABLE],
+				['id' => 101, 'node_id' => 5, 'node_type' => AppInfo::NODE_TYPE_TABLE],
+				['id' => 102, 'node_id' => '6', 'node_type' => AppInfo::NODE_TYPE_TABLE],
 				['id' => 103, 'node_id' => 6, 'node_type' => 7],
 			],
 			'pages' => [['id' => 301, 'page_type' => Page::TYPE_GRID, 'slug' => 'notes', 'widgets' => [
@@ -1325,7 +1548,7 @@ final class ContextServiceTest extends TestCase {
 			'menu' => [['title' => 'Site', 'target' => ['url' => 'https://nextcloud.com']]],
 		], 'user-1', [6 => 78], [5 => 90]);
 
-		self::assertSame(['user-1', Application::OWNER_TYPE_USER], [$imported->getOwnerId(), $imported->getOwnerType()]);
+		self::assertSame(['user-1', AppInfo::OWNER_TYPE_USER], [$imported->getOwnerId(), $imported->getOwnerType()]);
 		self::assertSame([], $record['relations']);
 		self::assertSame([Page::TYPE_GRID, Page::TYPE_STARTPAGE], array_map(static fn (Page $page): string => $page->getPageType(), $record['pages']));
 		self::assertSame(['Notes'], array_column($record['widgets'], 2));
@@ -1367,12 +1590,12 @@ final class ContextServiceTest extends TestCase {
 			'nodes' => [
 				['id' => 101, 'node_id' => 4, 'node_type' => 'view', 'permissions' => 1],
 				['id' => 102, 'node_id' => 4, 'node_type' => ['x'], 'permissions' => 1],
-				['id' => 103, 'node_id' => 4, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+				['id' => 103, 'node_id' => 4, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
 			],
 			'pages' => [['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'home', 'content' => []]],
 		], 'user-1', [4 => 77], [4 => 90]);
 
-		self::assertSame([[Application::NODE_TYPE_VIEW, 90]], array_map(static fn (ContextNodeRelation $relation): array => [$relation->getNodeType(), $relation->getNodeId()], $record['relations']));
+		self::assertSame([[AppInfo::NODE_TYPE_VIEW, 90]], array_map(static fn (ApplicationNodeRelation $relation): array => [$relation->getNodeType(), $relation->getNodeId()], $record['relations']));
 	}
 
 	public function testAnImportedPageKeepsAtMostTheMaximumNumberOfWidgets(): void {
@@ -1398,7 +1621,7 @@ final class ContextServiceTest extends TestCase {
 
 		$this->service->importContext([
 			'name' => 'Projects',
-			'nodes' => [['id' => 101, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1]],
+			'nodes' => [['id' => 101, 'node_id' => 5, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1]],
 			'menu' => [],
 		], 'user-1', [5 => 77], []);
 	}
@@ -1409,7 +1632,7 @@ final class ContextServiceTest extends TestCase {
 		$this->viewMapper->expects($this->never())->method('findByUuid');
 		$nodeRelIdOf = null;
 		$this->menuService->expects($this->once())->method('import')
-			->willReturnCallback(static function (Context $context, array $menu, \Closure $resolve) use (&$nodeRelIdOf): array {
+			->willReturnCallback(static function (Application $context, array $menu, \Closure $resolve) use (&$nodeRelIdOf): array {
 				$nodeRelIdOf = $resolve;
 				return [];
 			});
@@ -1417,25 +1640,66 @@ final class ContextServiceTest extends TestCase {
 		$this->service->importContext([
 			'name' => 'Projects',
 			'nodes' => [
-				['id' => 101, 'node_id' => 5, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-				['id' => 102, 'node_id' => 6, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+				['id' => 101, 'node_id' => 5, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 102, 'node_id' => 6, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
 			],
 			'menu' => [['title' => 'Team', 'target' => ['view' => 'shared-uuid']]],
 		], 'user-1', [5 => 77], [6 => 90, 7 => 91], ['table' => ['table-uuid' => [77]], 'view' => ['shared-uuid' => [91, 90]]]);
 
-		self::assertSame([501, 502], array_map(static fn (ContextNodeRelation $relation): int => $relation->getId(), $record['relations']));
+		self::assertSame([501, 502], array_map(static fn (ApplicationNodeRelation $relation): int => $relation->getId(), $record['relations']));
 		self::assertSame(
 			[502, 501, null, null],
 			[$nodeRelIdOf('view', 'shared-uuid'), $nodeRelIdOf('table', 'table-uuid'), $nodeRelIdOf('table', 'shared-uuid'), $nodeRelIdOf('view', 'unknown-uuid')],
 		);
 	}
 
+	private function callPrivate(string $method, mixed ...$args): mixed {
+		return (new \ReflectionMethod(ApplicationService::class, $method))->invoke($this->service, ...$args);
+	}
+
+	private static function stageColumn(int $id, string $technicalName): Column {
+		$column = new Column();
+		$column->id = $id;
+		$column->setTableId(5);
+		$column->setTechnicalName($technicalName);
+		return $column;
+	}
+
+	public function testAnExportNamesTheStageColumnByItsTechnicalName(): void {
+		$this->columnMapper->method('find')->willReturnCallback(static fn (int $id): Column => $id === 41 ? self::stageColumn(41, 'status') : throw new DoesNotExistException('gone'));
+		$pages = [2 => ['widgets' => [
+			['type' => 'stages', 'settings' => ['column' => 41, 'order' => 'options']],
+			['type' => 'stages', 'settings' => ['column' => 99, 'order' => 'options']],
+			['type' => 'text', 'settings' => ['text' => '41']],
+		]]];
+
+		$exported = $this->callPrivate('exportColumnNames', $pages);
+
+		$this->assertSame('status', $exported[2]['widgets'][0]['settings']['column']);
+		$this->assertNull($exported[2]['widgets'][1]['settings']['column'], 'a column that is gone is left empty');
+		$this->assertSame(['text' => '41'], $exported[2]['widgets'][2]['settings']);
+	}
+
+	public function testAnImportFindsTheStageColumnByItsTechnicalNameInTheTableItShows(): void {
+		$this->columnMapper->method('findAllByTable')->with(5)->willReturn([self::stageColumn(77, 'status'), self::stageColumn(78, 'owner')]);
+		$view = new View();
+		$view->setTableId(5);
+		$this->viewMapper->method('find')->with(9)->willReturn($view);
+		$widget = ['type' => 'stages', 'settings' => ['column' => 'status']];
+
+		$this->assertSame(77, $this->callPrivate('importedColumns', $widget, [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column']);
+		$this->assertSame(77, $this->callPrivate('importedColumns', $widget, [AppInfo::NODE_TYPE_VIEW, 9])['settings']['column'], 'a view takes the column from its table');
+		$this->assertNull($this->callPrivate('importedColumns', ['type' => 'stages', 'settings' => ['column' => 'missing']], [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column']);
+		$this->assertNull($this->callPrivate('importedColumns', ['type' => 'stages', 'settings' => ['column' => 41]], [AppInfo::NODE_TYPE_TABLE, 5])['settings']['column'], 'an id of the exporting instance is never kept');
+		$this->assertNull($this->callPrivate('importedColumns', $widget, null)['settings']['column'], 'without a source there is no column');
+	}
+
 	public function testImportingSchemePagesKeepsWhatCanBeUsedAndSkipsTheRestWithAReason(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setName('Intake portal');
 		$context->setOwnerId('user-1');
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$context->setNodes([]);
 		$context->setPages([
 			301 => ['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => null, 'icon' => null, 'description' => null, 'content' => []],
@@ -1456,21 +1720,27 @@ final class ContextServiceTest extends TestCase {
 			return $page;
 		});
 		$inserted = [];
-		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+		$settings = [];
+		$this->pageMapper->method('insert')->willReturnCallback(static function (Page $page) use (&$inserted, &$settings): Page {
 			$page->id = 400 + count($inserted);
+			$settings[$page->id] = $page->getSettings();
 			$inserted[] = [$page->getSlug(), $page->getTitle(), $page->getPageType()];
 			return $page;
 		});
-		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page) use (&$inserted): Page {
+		$this->pageMapper->method('insertWithDefaultName')->willReturnCallback(static function (Page $page) use (&$inserted, &$settings): Page {
 			$page->id = 400 + count($inserted);
+			$settings[$page->id] = $page->getSettings();
 			$page->setSlug('page_' . $page->getId());
 			$inserted[] = ['page_' . $page->getId(), $page->getTitle(), $page->getPageType()];
 			return $page;
 		});
 		$synced = [];
 		$widgetsOf = static fn (array $widgets): array => array_map(static fn (WidgetInput $widget): array => [$widget->type, $widget->title, $widget->nodeRelId], $widgets);
-		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
+		$styles = [];
+		$this->widgetService->method('keepUnchangedWidgets')->willReturnArgument(1);
+		$this->widgetService->method('syncPage')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, &$styles, $widgetsOf): array {
 			$synced[$pageId] = $widgetsOf($widgets);
+			$styles[$pageId] = array_map(static fn (WidgetInput $widget): ?array => $widget->style?->jsonSerialize(), $widgets);
 			return [];
 		});
 		$this->widgetService->method('insertAll')->willReturnCallback(static function (int $pageId, array $widgets) use (&$synced, $widgetsOf): array {
@@ -1484,41 +1754,52 @@ final class ContextServiceTest extends TestCase {
 		$text = static fn (?string $title): array => ['type' => 'text', 'title' => $title, 'gridX' => 0, 'gridY' => 0, 'gridWidth' => 6, 'gridHeight' => 2, 'settings' => ['text' => 'Hi']];
 
 		$this->service->importScheme(7, 'Intake', 'star', '', [], ['addTables' => [], 'modifyTables' => []], 'user-1', null, [
-			['page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => 'Home', 'icon' => 'star', 'widgets' => [$text('On the start page')]],
+			['page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => 'Home', 'icon' => 'star', 'widgets' => [['style' => ['background' => 'primary']] + $text('On the start page')]],
 			['page_type' => Page::TYPE_STARTPAGE, 'title' => 'Second start'],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => 'Overview', 'icon' => 'star', 'widgets' => [
-				['id' => '12', 'icon' => 'no-such-icon'] + $text('Kept'),
+				['id' => '12', 'icon' => 'no-such-icon', 'style' => ['background' => '#123456']] + $text('Kept'),
 				['type' => 'data', 'title' => 'Without source', 'gridX' => 0, 'gridY' => 2, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => null],
 				['type' => 'data', 'title' => 'Old source', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['nodeRelId' => 5]],
 				['type' => 'data', 'title' => 'Not a resource', 'gridX' => 0, 'gridY' => 7, 'gridWidth' => 12, 'gridHeight' => 5, 'settings' => [], 'source' => ['targetType' => 'table', 'targetUuid' => 'elsewhere']],
-				['type' => 'chart', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
+				['type' => 'radar', 'title' => 'Unknown type', 'gridX' => 0, 'gridY' => 12, 'gridWidth' => 12, 'gridHeight' => 5],
 			]],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'overview', 'title' => '   '],
-			['page_type' => 'list'],
+			['page_type' => 'kanban'],
 			['page_type' => Page::TYPE_GRID, 'slug' => 'reports', 'title' => 'Reports', 'widgets' => array_fill(0, GridWidgetTypes::MAX_WIDGETS_PER_PAGE + 50, $text(null))],
+			['page_type' => Page::TYPE_LIST, 'slug' => 'cases', 'title' => 'Cases', 'targetType' => 'view', 'targetUuid' => 'elsewhere'],
+			['page_type' => Page::TYPE_ROADMAP, 'slug' => 'overview', 'title' => 'Roadmap', 'settings' => ['features' => [['title' => 'Export']], 'roadmap' => [['title' => 'Charts', 'status' => 'planned']]]],
+			['page_type' => Page::TYPE_ROADMAP, 'slug' => 'later', 'title' => 'Later', 'settings' => ['features' => [], 'roadmap' => [['title' => 'Charts', 'status' => 'someday']]]],
 		]);
 
 		$this->assertSame([[301, null], [302, null]], $raised);
 		$this->assertSame([[301, 'Home', 'star', ['title', 'icon']], [400, 'page_400', null, ['title']]], $updated);
-		$this->assertSame([['page_400', null, Page::TYPE_GRID], ['reports', 'Reports', Page::TYPE_GRID]], $inserted);
+		$this->assertSame([['page_400', null, Page::TYPE_GRID], ['reports', 'Reports', Page::TYPE_GRID], ['page_402', 'Roadmap', Page::TYPE_ROADMAP]], $inserted);
+		$this->assertNull($settings[400]);
+		$this->assertSame(['features' => [['title' => 'Export', 'description' => '']], 'roadmap' => [['title' => 'Charts', 'description' => '', 'status' => 'planned']]], json_decode((string)$settings[402], true));
+		$this->assertSame([], $synced[402]);
 		$this->assertSame([['text', 'On the start page', null]], $synced[301]);
 		$this->assertSame([['text', 'Kept', null], ['data', 'Without source', null], ['data', 'Old source', null], ['data', 'Not a resource', null]], $synced[302]);
 		$this->assertSame([], $synced[400]);
 		$this->assertCount(GridWidgetTypes::MAX_WIDGETS_PER_PAGE, $synced[401]);
+		$this->assertSame([['background' => 'primary', 'border' => null]], $styles[301]);
+		$this->assertSame([null, null, null, null], $styles[302]);
 		$this->assertSame([
+			'Dropping an imported widget style: The widget background must be one of the theme colours primary, success, warning, error, background-dark.',
 			'Skipping page 1 of an imported scheme: an application has one start page',
-			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "chart", expected one of: header, text, data, tables, tabs',
-			'Skipping page 4 of an imported scheme: its type is not startpage or grid',
+			'Skipping widget 4 of page 2 of an imported scheme: Unknown widget type "radar", expected one of: header, text, data, objecttable, cardgrid, map, relatedrows, tables, banner, label, divider, row, tabs, container, image, video, stages, stat, delta, gauge, statsblock, chart, stackedbar, pagefilter, link, links, quicklinks, tile, menu',
+			'Skipping page 4 of an imported scheme: its type is not startpage, grid, settings, detail, form, list, roadmap',
 			'Skipping page 5 of an imported scheme: 50 widgets past the limit of 100 widgets of a page',
+			'Skipping page 6 of an imported scheme: the table or view of a list page is not in the application',
+			'Skipping page 8 of an imported scheme: its roadmap entries are not valid: A roadmap item has the status inProgress, planned, done.',
 		], $warnings);
 	}
 
 	public function testASchemePageWithAnAutomaticSlugUpdatesThePageThatHasIt(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setName('Intake portal');
 		$context->setOwnerId('user-1');
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$context->setNodes([]);
 		$context->setPages([
 			301 => ['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'slug' => 'dashboard', 'title' => null, 'icon' => null, 'description' => null, 'content' => []],
@@ -1538,7 +1819,7 @@ final class ContextServiceTest extends TestCase {
 	}
 
 	public function testASchemeBringsAtMostTheMaximumNumberOfPages(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes([]);
 		$context->setPages([]);
@@ -1548,14 +1829,14 @@ final class ContextServiceTest extends TestCase {
 			$page->id = 500;
 			return $page;
 		});
-		$this->widgetService->expects($this->exactly(ContextService::MAX_SCHEME_PAGES))->method('insertAll');
+		$this->widgetService->expects($this->exactly(ApplicationService::MAX_SCHEME_PAGES))->method('insertAll');
 		$warnings = [];
 		$this->logger->method('warning')->willReturnCallback(static function (string $message) use (&$warnings): void {
 			$warnings[] = $message;
 		});
 
 		$pages = [];
-		for ($i = 0; $i < ContextService::MAX_SCHEME_PAGES + 30; $i++) {
+		for ($i = 0; $i < ApplicationService::MAX_SCHEME_PAGES + 30; $i++) {
 			$pages[] = ['page_type' => Page::TYPE_GRID, 'slug' => 'page' . $i, 'title' => 'Page ' . $i];
 		}
 		$this->service->importScheme(7, 'Intake', 'star', '', [], ['addTables' => [], 'modifyTables' => []], 'user-1', null, $pages);
@@ -1582,9 +1863,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider tablesThatCannotBeModified
-	 */
+	#[DataProvider('tablesThatCannotBeModified')]
 	public function testImportingASchemeRefusesToModifyATableThatIsNotHereOrCannotBeManagedBeforeWriting(mixed $uuid, ?int $tableId): void {
 		$this->tableMapper->method('findAllByUuids')->willReturn($tableId === null ? [] : [$this->table($tableId, self::TABLE_UUID)]);
 		$this->permissionsService->method('canManageTable')->willReturn(false);
@@ -1619,20 +1898,18 @@ final class ContextServiceTest extends TestCase {
 	 */
 	public static function nodesThatCannotBeImported(): array {
 		return [
-			'a table that is not here' => [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::OTHER_TABLE_UUID, 'permissions' => 1]],
-			'a table that cannot be managed' => [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]],
-			'a view that cannot be managed' => [['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1]],
-			'a uuid that is not a string' => [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 123, 'permissions' => 1]],
-			'a string that is not a uuid' => [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => 'some-uuid', 'permissions' => 1]],
-			'no uuid' => [['node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1]],
+			'a table that is not here' => [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::OTHER_TABLE_UUID, 'permissions' => 1]],
+			'a table that cannot be managed' => [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]],
+			'a view that cannot be managed' => [['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1]],
+			'a uuid that is not a string' => [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => 123, 'permissions' => 1]],
+			'a string that is not a uuid' => [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => 'some-uuid', 'permissions' => 1]],
+			'no uuid' => [['node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1]],
 			'a node type that is a string' => [['node_type' => '0', 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]],
 			'not an object' => ['table'],
 		];
 	}
 
-	/**
-	 * @dataProvider nodesThatCannotBeImported
-	 */
+	#[DataProvider('nodesThatCannotBeImported')]
 	public function testImportingASchemeRefusesANodeThatCannotBeImportedAlikeBeforeWriting(mixed $node): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithNodes([]));
 		$this->tableMapper->method('findAllByUuids')->willReturnCallback(fn (array $uuids): array => in_array(self::TABLE_UUID, $uuids, true) ? [$this->table(5, self::TABLE_UUID)] : []);
@@ -1652,7 +1929,7 @@ final class ContextServiceTest extends TestCase {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithNodes([]));
 		$this->tableMapper->expects($this->once())->method('findAllByUuids')->with([self::TABLE_UUID, self::OTHER_TABLE_UUID])->willReturn([]);
 		$this->viewMapper->expects($this->never())->method('findAllByUuids');
-		$node = static fn (string $uuid): array => ['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => $uuid, 'permissions' => 1];
+		$node = static fn (string $uuid): array => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => $uuid, 'permissions' => 1];
 
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage(self::UNAVAILABLE . ' 2 more nodes cannot be imported either.');
@@ -1662,23 +1939,23 @@ final class ContextServiceTest extends TestCase {
 	public function testImportingASchemeRefusesMoreNodesThanItTakesBeforeLookingThemUp(): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithNodes([]));
 		$this->tableMapper->expects($this->never())->method('findAllByUuids');
-		$nodes = array_fill(0, ContextService::MAX_SCHEME_NODES + 1, ['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]);
+		$nodes = array_fill(0, ApplicationService::MAX_SCHEME_NODES + 1, ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]);
 
 		$this->expectException(BadRequestError::class);
-		$this->expectExceptionMessage('A scheme has at most ' . ContextService::MAX_SCHEME_NODES . ' nodes.');
+		$this->expectExceptionMessage('A scheme has at most ' . ApplicationService::MAX_SCHEME_NODES . ' nodes.');
 		$this->service->importScheme(7, 'Intake', 'star', '', $nodes, ['addTables' => [], 'modifyTables' => []], 'user-1');
 	}
 
 	public function testImportingASchemeKeepsACurrentNodeAndAddsManageableAndImportedOnes(): void {
 		// table 3 is a node of the application the user cannot manage, table 4 and view 9 can be managed
-		$before = $this->contextWithNodes([101 => ['id' => 101, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1]]);
+		$before = $this->contextWithNodes([101 => ['id' => 101, 'node_id' => 3, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1]]);
 		$after = $this->contextWithNodes([
-			101 => ['id' => 101, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-			202 => ['id' => 202, 'node_id' => 20, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-			203 => ['id' => 203, 'node_id' => 21, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+			101 => ['id' => 101, 'node_id' => 3, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+			202 => ['id' => 202, 'node_id' => 20, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+			203 => ['id' => 203, 'node_id' => 21, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
 		]);
 		// the check reads the application without its other pages, the menu import reads it after the update
-		$this->contextMapper->method('findById')->willReturnCallback(static fn (int $id, ?string $userId = null, bool $withAllPages = true): Context => $withAllPages ? $after : $before);
+		$this->contextMapper->method('findById')->willReturnCallback(static fn (int $id, ?string $userId = null, bool $withAllPages = true): Application => $withAllPages ? $after : $before);
 		$this->tableMapper->method('findAllByUuids')->with([self::TABLE_UUID, self::OTHER_TABLE_UUID])
 			->willReturn([$this->table(3, self::TABLE_UUID), $this->table(4, self::OTHER_TABLE_UUID)]);
 		// two views have the uuid, the user can manage one of them
@@ -1692,30 +1969,30 @@ final class ContextServiceTest extends TestCase {
 		$viewService->expects($this->once())->method('importView')->with(20)->willReturn($this->view(21, 20, self::NEW_VIEW_UUID));
 		$this->replaceService(ColumnService::class)->method('findAllByTable')->willReturn([]);
 		$nodeRelIdOf = null;
-		$this->menuService->method('import')->willReturnCallback(static function (Context $context, array $menu, \Closure $nodeRelIds) use (&$nodeRelIdOf): array {
+		$this->menuService->method('import')->willReturnCallback(static function (Application $context, array $menu, \Closure $nodeRelIds) use (&$nodeRelIdOf): array {
 			$nodeRelIdOf = $nodeRelIds;
 			return [];
 		});
 		$node = static fn (int $type, string $uuid): array => ['node_type' => $type, 'node_uuid' => $uuid, 'permissions' => 1];
 		$viewScheme = ['uuid' => self::NEW_VIEW_UUID, 'title' => 'Open', 'emoji' => null, 'columnSettings' => [], 'sort' => [], 'filter' => []];
 
-		$service = $this->getMockBuilder(ContextService::class)->setConstructorArgs($this->serviceArguments)->onlyMethods(['update'])->getMock();
+		$service = $this->getMockBuilder(ApplicationService::class)->setConstructorArgs($this->serviceArguments)->onlyMethods(['update'])->getMock();
 		$service->expects($this->once())->method('update')
 			->with(7, 'user-1', 'Intake', 'star', '', [
-				['id' => 3, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-				['id' => 4, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-				['id' => 9, 'type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
-				['id' => 20, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => 1],
-				['id' => 21, 'type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
+				['id' => 3, 'type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 4, 'type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 9, 'type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
+				['id' => 20, 'type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1],
+				['id' => 21, 'type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
 			])
 			->willReturn($after);
 
 		$service->importScheme(7, 'Intake', 'star', '', [
-			$node(Application::NODE_TYPE_TABLE, self::TABLE_UUID),
-			$node(Application::NODE_TYPE_TABLE, self::OTHER_TABLE_UUID),
-			$node(Application::NODE_TYPE_VIEW, self::VIEW_UUID),
-			$node(Application::NODE_TYPE_TABLE, self::NEW_TABLE_UUID),
-			$node(Application::NODE_TYPE_VIEW, self::NEW_VIEW_UUID),
+			$node(AppInfo::NODE_TYPE_TABLE, self::TABLE_UUID),
+			$node(AppInfo::NODE_TYPE_TABLE, self::OTHER_TABLE_UUID),
+			$node(AppInfo::NODE_TYPE_VIEW, self::VIEW_UUID),
+			$node(AppInfo::NODE_TYPE_TABLE, self::NEW_TABLE_UUID),
+			$node(AppInfo::NODE_TYPE_VIEW, self::NEW_VIEW_UUID),
 		], ['addTables' => [$this->tableScheme(self::NEW_TABLE_UUID, [$viewScheme])], 'modifyTables' => []], 'user-1', []);
 
 		$this->assertSame([101, 202, 203, null], [
@@ -1728,7 +2005,7 @@ final class ContextServiceTest extends TestCase {
 
 	public function testUpdateAcceptsWhatTheImportKeepsAsANodeOfTheApplication(): void {
 		// the update itself, not a mock: a current node the user cannot manage is kept
-		$context = $this->contextWithNodes([101 => ['id' => 101, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1]]);
+		$context = $this->contextWithNodes([101 => ['id' => 101, 'node_id' => 3, 'node_type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => 1]]);
 		$this->contextMapper->method('findById')->willReturn($context);
 		$this->contextMapper->method('update')->willReturnArgument(0);
 		$this->tableMapper->method('findAllByUuids')->willReturn([$this->table(3, self::TABLE_UUID)]);
@@ -1738,7 +2015,7 @@ final class ContextServiceTest extends TestCase {
 		$this->contextNodeRelMapper->expects($this->never())->method('delete');
 
 		$imported = $this->service->importScheme(7, 'Intake', 'star', '', [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1],
+			['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1],
 		], ['addTables' => [], 'modifyTables' => []], 'user-1')['context'];
 
 		$this->assertSame([101], array_keys($imported->getNodes()));
@@ -1751,14 +2028,14 @@ final class ContextServiceTest extends TestCase {
 
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Node 0 of the scheme matches more than one view here that the user can manage.');
-		$this->service->importScheme(7, 'Intake', 'star', '', [['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], 'user-1');
+		$this->service->importScheme(7, 'Intake', 'star', '', [['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], 'user-1');
 	}
 
 	/**
 	 * @param array<int, array<string, int>> $nodes
 	 */
-	private function contextWithNodes(array $nodes): Context {
-		$context = new Context();
+	private function contextWithNodes(array $nodes): Application {
+		$context = new Application();
 		$context->id = 7;
 		$context->setNodes($nodes);
 		$context->setPages([301 => ['id' => 301, 'page_type' => Page::TYPE_STARTPAGE, 'content' => []]]);

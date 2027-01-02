@@ -40,7 +40,8 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
 
-  webServer: {
+  // With NEXTCLOUD_SERVER_DIR the tests run against that already running server
+  webServer: process.env.NEXTCLOUD_SERVER_DIR ? undefined : {
     // Starts the Nextcloud docker container
     command: "npm run start:nextcloud",
     // we use sigterm to notify the script to stop the container

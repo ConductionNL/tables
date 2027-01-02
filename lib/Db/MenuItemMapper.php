@@ -20,7 +20,7 @@ use OCP\IDBConnection;
 class MenuItemMapper extends QBMapper {
 	private const DB_CHUNK_SIZE = 1_000;
 
-	protected string $table = 'tables_contexts_menu_item';
+	protected string $table = ApplicationTables::MENU_ITEM;
 
 	public function __construct(IDBConnection $db) {
 		parent::__construct($db, $this->table, MenuItem::class);
@@ -50,6 +50,21 @@ class MenuItemMapper extends QBMapper {
 			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
 			->orderBy('order', 'ASC')
 			->addOrderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * The items, of any application, whose groups may name a group. The JSON list is
+	 * matched as text, so callers check the decoded list.
+	 *
+	 * @return list<MenuItem>
+	 * @throws Exception
+	 */
+	public function findLimitedToGroup(string $groupId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->like('visible_groups', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter(json_encode($groupId, JSON_THROW_ON_ERROR)) . '%')));
 		return $this->findEntities($qb);
 	}
 

@@ -118,6 +118,8 @@ class Column extends EntitySuper implements JsonSerializable {
 	public const TYPE_USERGROUP = 'usergroup';
 	public const TYPE_RELATION = 'relation';
 	public const TYPE_TAG = 'tag';
+	public const TYPE_JSON = 'json';
+	public const TYPE_FILE = 'file';
 	public const TYPE_ARRAY = 'array';
 
 	public const SUBTYPE_DATETIME_DATE = 'date';
@@ -130,6 +132,8 @@ class Column extends EntitySuper implements JsonSerializable {
 
 	public const SUBTYPE_TEXT_LINE = 'line';
 	public const SUBTYPE_TEXT_LINK = 'link';
+	public const SUBTYPE_TEXT_CONTACT = 'contact';
+	public const SUBTYPE_TEXT_CALENDAR = 'calendar';
 
 	public const META_ID_TITLE = 'id';
 
@@ -306,6 +310,23 @@ class Column extends EntitySuper implements JsonSerializable {
 	 */
 	public function holdsList(): bool {
 		return $this->isArrayColumn() || $this->isMultiRelation();
+	}
+
+	/**
+	 * Whether a value of the column comes from the writer's own files, contacts or calendars,
+	 * which a visitor of a link share does not have.
+	 */
+	public function needsWritersOwnData(): bool {
+		return $this->getType() === self::TYPE_FILE || $this->holdsUid();
+	}
+
+	/**
+	 * Whether a cell of the column holds the UID of an item elsewhere: a calendar item or a
+	 * contact.
+	 */
+	public function holdsUid(): bool {
+		return $this->getType() === self::TYPE_TEXT
+			&& in_array($this->getSubtype(), [self::SUBTYPE_TEXT_CALENDAR, self::SUBTYPE_TEXT_CONTACT], true);
 	}
 
 	/**

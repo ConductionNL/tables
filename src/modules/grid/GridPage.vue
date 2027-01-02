@@ -4,16 +4,23 @@
 -->
 <template>
 	<div class="grid-page" :data-cy="isStartPage ? 'startPageGrid' : 'gridPage'">
-		<div v-if="showHeading || canEdit" class="grid-page__header">
+		<div v-if="showHeading || canEdit || hasUserLayout" class="grid-page__header">
 			<div v-if="showHeading" class="grid-page__heading">
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					{{ title }}
+					<LimitedMarker :groups="page.groups ?? null" />
 				</h2>
 				<p v-if="page.description" class="grid-page__description">
 					{{ page.description }}
 				</p>
 			</div>
+			<NcButton v-if="hasUserLayout && !isEditing"
+				variant="tertiary"
+				data-cy="gridPageResetLayout"
+				@click="resetUserLayout">
+				{{ t('tables', 'Reset layout') }}
+			</NcButton>
 			<div v-if="canEdit" class="grid-page__actions">
 				<template v-if="isEditing">
 					<NcButton ref="addWidgetButton"
@@ -84,12 +91,14 @@
 			</template>
 		</NcEmptyContent>
 
-		<GridLevel />
+		<!-- shown once the preferences are read: the own-view canvas differs, and a new canvas makes every widget read again -->
+		<GridLevel v-if="preferencesRead" />
 
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
 			:nodes="context.nodes"
 			:allow-tabs="targetTab === null"
+			:allow-row="page.pageType === 'detail'"
 			@close="closeAddWidget"
 			@submit="onWidgetSubmit" />
 	</div>
@@ -97,7 +106,9 @@
 
 <script>
 import { NcActionButton, NcActions, NcButton, NcEmptyContent } from '@nextcloud/vue'
-import { showConfirmation, showSuccess } from '@nextcloud/dialogs'
+import { showConfirmation, showError, showSuccess } from '@nextcloud/dialogs'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
 import Check from 'vue-material-design-icons/Check.vue'
 import PencilOutline from 'vue-material-design-icons/PencilOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
@@ -109,10 +120,12 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { mapActions, mapState } from 'pinia'
 import GridLevel from './GridLevel.vue'
 import AddWidget from '../modals/AddWidget.vue'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { WIDGET_TYPE_DATA, WIDGET_TYPE_PAGE_FILTER } from './widgetRegistry.js'
+import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from './userLayout.js'
 
 /**
  * A grid page of an application: its widgets on a grid, with an edit mode that saves the
@@ -121,6 +134,7 @@ import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 export default {
 	name: 'GridPage',
 	components: {
+		LimitedMarker,
 		NcActionButton,
 		NcActions,
 		NcButton,
@@ -139,6 +153,10 @@ export default {
 		return {
 			// Widget titles sit below the title of the page, or of the application on a start page without one
 			gridHeadingLevel: computed(() => this.showHeading ? 3 : 2),
+			// The row a detail page shows; data widgets on its table show only that row
+			gridDetailRow: () => this.detailRow,
+			// Rows of a table with a detail page open on that page from the row menu
+			tablesRowLink: this.rowLink,
 			// What each level of the grid, the page and every tab, needs to show and change its widgets
 			gridLevel: {
 				shownLayout: this.shownLayout,
@@ -146,12 +164,21 @@ export default {
 				nodes: () => this.context.nodes,
 				startPageContent: () => this.startPageContent,
 				editable: () => this.canChange,
+				// a user arranges their own view only once their preferences are read, so a save never drops the layouts of their other pages
+				hideable: () => !this.isEditing && this.preferencesLoaded,
+				hide: this.hideForUser,
+				moveForUser: this.moveForUser,
+				changeUserLayout: this.changeUserLayout,
 				changeLayout: this.onLayoutChange,
 				configure: this.configureWidget,
 				remove: this.removeWidget,
 				move: this.moveWidget,
 				addToTab: this.openAddWidgetInTab,
+				// The open tab of each tabs widget, so it stays open when the grid is drawn again
+				openTabOf: widgetKey => this.openTabs[widgetKey] ?? null,
+				rememberOpenTab: (widgetKey, tabKey) => { this.openTabs[widgetKey] = tabKey },
 			},
+			pageFilter: this.pageFilterState,
 		}
 	},
 	props: {
@@ -168,6 +195,11 @@ export default {
 		canEdit: {
 			type: Boolean,
 			default: false,
+		},
+		// On a detail page, the row it shows as {tableId, rowId}; null on any other page
+		detailRow: {
+			type: Object,
+			default: null,
 		},
 	},
 	emits: ['saved', 'edit-details', 'delete'],
@@ -217,14 +249,24 @@ export default {
 	data() {
 		return {
 			saving: false,
+			openTabs: {},
 			addWidgetOpen: false,
 			widgetBeingConfigured: null,
 			// The tab a new widget goes into, as {parentKey, tab}; null for the page itself
 			targetTab: null,
+			// The filter the viewer picked with a page filter widget, kept per user and page
+			// The widgets that follow the page filter wait until a page filter widget has read the kept filter
+			pageFilterState: { contextId: this.context.id, pageId: this.page.id, filters: [], ready: !(this.page.widgets ?? []).some(widget => widget.type === WIDGET_TYPE_PAGE_FILTER && !widget.parentId) },
+			// The user's own preferences of the application, which hold their layout of this page
+			preferences: {},
+			// Whether the preferences were read; until then nothing saves them, as a save replaces them all
+			preferencesLoaded: false,
+			// Whether the read of the preferences finished, whatever its outcome
+			preferencesRead: false,
 		}
 	},
 	computed: {
-		...mapState(useTablesStore, ['widgetTypes']),
+		...mapState(useTablesStore, ['widgetTypes', 'views']),
 		title() {
 			return pageTitle(this.page)
 		},
@@ -240,6 +282,12 @@ export default {
 		},
 		activeGrid() {
 			return this.draftGrid ?? this.storedGrid
+		},
+		userLayout() {
+			return pageLayoutOf(this.preferences, this.page.id)
+		},
+		hasUserLayout() {
+			return this.userLayout !== null
 		},
 		isEditing() {
 			return this.draftGrid !== null
@@ -260,12 +308,28 @@ export default {
 	},
 	mounted() {
 		window.addEventListener('beforeunload', this.warnBeforeUnload)
+		this.loadPreferences()
 	},
 	beforeUnmount() {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
 	},
 	methods: {
 		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
+		/**
+		 * The detail page route of a row shown in a data widget. A row of a view opens on the
+		 * detail page of the view's table.
+		 *
+		 * @param {{isView: boolean, elementId: number, rowId: number}} row the row and where it is shown
+		 * @return {object|null} the route, or null when the application has no detail page for its table
+		 */
+		rowLink({ isView, elementId, rowId }) {
+			const tableId = isView ? this.views.find(view => view.id === elementId)?.tableId : elementId
+			const page = tableId ? detailPageForTable(this.context, tableId) : null
+			if (!page || !(rowId > 0)) {
+				return null
+			}
+			return { name: 'contextPageRow', params: { contextId: this.context.id, pageId: page.id, rowId } }
+		},
 		/**
 		 * Lets the browser warn before the tab closes or reloads with unsaved changes.
 		 *
@@ -334,14 +398,100 @@ export default {
 		 * @return {Array} the layout items to show
 		 */
 		shownLayout(parentKey = null, tab = null) {
-			const layout = levelLayout(this.activeGrid, parentKey, tab)
+			const levelItems = levelLayout(this.activeGrid, parentKey, tab)
 			if (this.isEditing) {
-				return layout
+				return levelItems
 			}
+			// The builder edits the builder's layout; everyone else sees their own on the page itself
+			const layout = parentKey === null ? applyUserLayout(levelItems, this.userLayout).layout : levelItems
 			return layout.filter(item => {
 				const widget = this.widgetsById[item.widgetId]
 				return widget?.type !== WIDGET_TYPE_DATA || widgetTarget(widget, this.context.nodes) !== null
 			})
+		},
+		/**
+		 * Reads the user's preferences of the application, which hold their own page layouts.
+		 */
+		async loadPreferences() {
+			try {
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }))
+				this.preferences = preferencesFrom(response.data.ocs.data)
+				this.preferencesLoaded = true
+			} catch (e) {
+				console.error('Could not read the preferences of the application', e)
+				this.preferences = {}
+				this.preferencesLoaded = false
+			} finally {
+				this.preferencesRead = true
+			}
+		},
+		/**
+		 * Stores the user's own layout of this page, or removes it for null.
+		 *
+		 * @param {object|null} userLayout the user layout of the page
+		 */
+		async saveUserLayout(userLayout) {
+			if (!this.preferencesLoaded) {
+				throw new Error('The preferences of the application were not read')
+			}
+			const preferences = withPageLayout(this.preferences, this.page.id, userLayout)
+			const response = await axios.put(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/preferences', { contextId: this.context.id }), { preferences })
+			this.preferences = preferencesFrom(response.data.ocs.data)
+		},
+		/**
+		 * Hides a widget of the page itself from this user's view, keeping their other changes.
+		 *
+		 * @param {object} widget the widget to hide
+		 */
+		async hideForUser(widget) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, layout.filter(item => item.widgetId !== widget.key), [...hidden, widget.key]))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be hidden'))
+			}
+		},
+		/**
+		 * Moves or resizes a widget of the page itself in this user's view only.
+		 *
+		 * @param {object} widget the widget to move
+		 * @param {object} change the step, as in moveWidget
+		 */
+		async moveForUser(widget, change) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			const moved = layout.map(item => item.widgetId === widget.key ? movedItem(item, change) : item)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, moved, hidden))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be moved'))
+			}
+		},
+		/**
+		 * Stores a drag or resize on the page itself in this user's view only, keeping their
+		 * hidden widgets and the positions of the widgets that did not move.
+		 *
+		 * @param {Array} levelItems the layout of the page as the canvas shows it after the change
+		 */
+		async changeUserLayout(levelItems) {
+			const builderLayout = levelLayout(this.storedGrid, null, null)
+			const { layout, hidden } = applyUserLayout(builderLayout, this.userLayout)
+			try {
+				await this.saveUserLayout(userLayoutFrom(builderLayout, mergeLayout(layout, levelItems), hidden))
+			} catch (e) {
+				showError(t('tables', 'The widget could not be moved'))
+			}
+		},
+		/**
+		 * Returns the page to the builder's layout for this user.
+		 */
+		async resetUserLayout() {
+			try {
+				await this.saveUserLayout(null)
+			} catch (e) {
+				showError(t('tables', 'The layout could not be reset'))
+			}
 		},
 		/**
 		 * Opens the dialog for a new widget.
@@ -388,7 +538,7 @@ export default {
 		 * Updates the configured widget, or places a new one below the others on its level. A tabs
 		 * widget that loses tabs moves the widgets of those tabs onto the page.
 		 *
-		 * @param {{type: string, title: string, icon: string|null, description: string, settings: object, nodeRelId: number|null}} payload the widget from the dialog
+		 * @param {{type: string, title: string, icon: string|null, description: string, settings: object, nodeRelId: number|null, style: object|null}} payload the widget from the dialog
 		 */
 		onWidgetSubmit(payload) {
 			if (!this.canChange) {
@@ -400,7 +550,7 @@ export default {
 				const grid = {
 					...this.draftGrid,
 					widgets: this.draftGrid.widgets.map(widget => widget.key === configuredKey
-						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId }
+						? { ...widget, title: payload.title, icon: payload.icon, description: payload.description, settings: payload.settings, nodeRelId: payload.nodeRelId, groups: payload.groups, style: payload.style }
 						: widget),
 				}
 				this.draftGrid = releaseRemovedTabs(grid, configuredKey, widgetTabs(payload.settings))
@@ -433,27 +583,20 @@ export default {
 		moveWidget(widget, change) {
 			this.draftGrid = {
 				...this.draftGrid,
-				layout: this.draftGrid.layout.map(item => {
-					if (item.widgetId !== widget.key) {
-						return item
-					}
-					const gridWidth = Math.min(GRID_COLUMNS, Math.max(GRID_MIN_WIDTH, item.gridWidth + (change.gridWidth ?? 0)))
-					return {
-						...item,
-						gridWidth,
-						gridHeight: Math.max(1, item.gridHeight + (change.gridHeight ?? 0)),
-						gridX: Math.min(GRID_COLUMNS - gridWidth, Math.max(0, item.gridX + (change.gridX ?? 0))),
-						gridY: Math.max(0, item.gridY + (change.gridY ?? 0)),
-					}
-				}),
+				layout: this.draftGrid.layout.map(item => item.widgetId === widget.key ? movedItem(item, change) : item),
 			}
 		},
 		/**
-		 * Removes a widget and its place on the grid; a tabs widget takes the widgets in its tabs along.
+		 * Removes a widget and its place on the grid; a tabs widget or a container takes the widgets in it along,
+		 * after the user confirms that.
 		 *
 		 * @param {object} widget the widget to remove
 		 */
-		removeWidget(widget) {
+		async removeWidget(widget) {
+			const held = this.draftGrid.widgets.filter(item => item.parentKey === widget.key).length
+			if (held > 0 && !(await this.confirmRemoveHeld(held))) {
+				return
+			}
 			// The focus goes to the widget after it in reading order on its level, else the one before
 			const order = sortedLayout(levelLayout(this.draftGrid, widget.parentKey ?? null, widget.parentTab ?? null))
 			const index = order.findIndex(item => item.widgetId === widget.key)
@@ -468,6 +611,25 @@ export default {
 			}
 		},
 		/**
+		 * Asks whether a widget may be removed together with the widgets it holds.
+		 *
+		 * @param {number} held how many widgets sit in it
+		 * @return {Promise<boolean>} true when the user agrees
+		 */
+		async confirmRemoveHeld(held) {
+			try {
+				return await showConfirmation({
+					name: t('tables', 'Remove this widget and what it holds?'),
+					text: n('tables', 'The widget inside it is removed too.', 'The %n widgets inside it are removed too.', held),
+					labelConfirm: t('tables', 'Remove all'),
+					labelReject: t('tables', 'Keep them'),
+				})
+			} catch {
+				// Closing the dialog keeps everything
+				return false
+			}
+		},
+		/**
 		 * Saves the whole grid at once.
 		 */
 		async save() {
@@ -478,11 +640,12 @@ export default {
 			const sent = this.draftGrid
 			// Which types carry a source comes from the server
 			await this.loadWidgetTypes()
+			// the groups of the widgets go along, so the page and who sees each widget are saved together or not at all
 			const page = await this.updateContextPage({
 				contextId: this.context.id,
 				pageId: this.page.id,
 				// the version this edit started from, so a save by someone else in between is not undone
-				data: { widgets: gridToWidgets(sent, this.widgetTypes), version: this.page.version },
+				data: { widgets: gridToWidgets(sent, this.page), version: this.page.version },
 			})
 			this.saving = false
 			// A failed save is already reported by the store

@@ -69,6 +69,7 @@ class Row2Mapper {
 			}
 			$this->getRelationCellMapper()->deleteAllPointingToRow($row->getId());
 			$this->rowSleeveMapper->deleteById($row->getId());
+			$this->deleteRowLocks('row_id', $row->getId());
 			$this->db->commit();
 		} catch (Throwable $e) {
 			$this->db->rollBack();
@@ -305,7 +306,8 @@ class Row2Mapper {
 		$qb = $this->db->getQueryBuilder();
 
 		$qbSqlForColumnTypes = null;
-		foreach ($this->columnsHelper->columns as $columnType) {
+		// one select per cell table: json cells share the text table
+		foreach (array_unique(array_map(ColumnsHelper::storageType(...), $this->columnsHelper->columns)) as $columnType) {
 			$qbTmp = $this->db->getQueryBuilder();
 			$qbTmp->select('row_id', 'column_id', 'last_edit_at', 'last_edit_by')
 				->selectAlias($qb->expr()->castColumn('value', IQueryBuilder::PARAM_STR), 'value');
@@ -492,7 +494,7 @@ class Row2Mapper {
 
 			// if is normal column
 			if ($sortData['columnId'] >= 0) {
-				$valueTable = 'tables_row_cells_' . $column->getType();
+				$valueTable = ColumnsHelper::cellTable($column->getType());
 				$alias = 'sort' . $i;
 				$qb->leftJoin($sleevesAlias, $valueTable, $alias,
 					$qb->expr()->andX(
@@ -589,7 +591,7 @@ class Row2Mapper {
 		if ($relationType === Column::RELATION_TYPE_VIEW) {
 			$joinConditions[] = $this->getTargetViewCondition($qb, $labelAlias . '.row_id', $targetId, $labelColumn, $userId);
 		}
-		$qb->leftJoin($relationAlias, 'tables_row_cells_' . $labelColumn->getType(), $labelAlias, $qb->expr()->andX(...$joinConditions));
+		$qb->leftJoin($relationAlias, ColumnsHelper::cellTable($labelColumn->getType()), $labelAlias, $qb->expr()->andX(...$joinConditions));
 		return $labelAlias . '.value';
 	}
 
@@ -737,7 +739,7 @@ class Row2Mapper {
 		$qb2->selectAlias('sl.id', 'row_id')
 			->from('tables_row_sleeves', 'sl');
 		if (!$isUsergroupEqualityFilter && !$isLiteralUsergroupEqualityFilter) {
-			$qb2->leftJoin('sl', 'tables_row_cells_' . $column->getType(), 'v', $qb->expr()->andX(
+			$qb2->leftJoin('sl', ColumnsHelper::cellTable($column->getType()), 'v', $qb->expr()->andX(
 				$qb->expr()->eq('sl.id', 'v.row_id'),
 				$qb->expr()->eq('v.column_id', $qb->createNamedParameter($column->getId(), IQueryBuilder::PARAM_INT)),
 			));
@@ -921,7 +923,9 @@ class Row2Mapper {
 					$filterExpression = 'NOT (' . $this->getUsergroupIsOnlyUserExpression($qb, $column, $value[UsergroupType::USER]) . ')';
 					break;
 				}
-				$includeDefault = $defaultValue === $value;
+				// A row without a cell holds the default, so it is not equal to the value when the
+				// default differs from it. A column without a default keeps such rows out.
+				$includeDefault = $defaultValue !== null && $defaultValue !== '' && $defaultValue !== $value;
 				if ($column->getType() === 'selection' && $column->getSubtype() === 'multi') {
 					$value = str_replace(['"', '\''], '', $value);
 					$filterExpression = $qb->expr()->neq('value', $qb->createNamedParameter('[' . $this->db->escapeLikeParameter($value) . ']', $paramType));
@@ -1612,7 +1616,7 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $row->getData());
 
-		$this->presentTagCells($row);
+		$this->presentWrittenCells($row);
 		return $row;
 	}
 
@@ -1651,24 +1655,44 @@ class Row2Mapper {
 		}
 		$this->addUsergroupDisplayNames($row, $changedCells);
 
-		$this->presentTagCells($row);
+		$this->presentWrittenCells($row);
 		return $row;
+	}
+
+	/**
+	 * Gives the tag and file cells of the written row the shape a read gives them. The row's
+	 * columns are looked up once, in one findAll() call, rather than once per cell and presenter.
+	 *
+	 * @throws InternalError
+	 */
+	private function presentWrittenCells(Row2 $row): void {
+		$columnIds = array_values(array_unique(array_map(static fn (array $cell): int => (int)$cell['columnId'], $row->getData())));
+		if ($columnIds === []) {
+			return;
+		}
+		try {
+			$columns = [];
+			foreach ($this->columnMapper->findAll($columnIds) as $column) {
+				$columns[$column->getId()] = $column;
+			}
+		} catch (Exception $e) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+		}
+		$this->presentTagCells($row, $columns);
+		$this->presentFileCells($row, $columns);
 	}
 
 	/**
 	 * Tag cells are written as tag ids; the written row returns them as they are read, with
 	 * their names.
 	 *
+	 * @param array<int, Column> $columns The row's columns by id.
 	 * @throws InternalError
 	 */
-	private function presentTagCells(Row2 $row): void {
+	private function presentTagCells(Row2 $row, array $columns): void {
 		foreach ($row->getData() as $cell) {
-			try {
-				$column = $this->columnMapper->find($cell['columnId']);
-			} catch (DoesNotExistException|MultipleObjectsReturnedException|Exception $e) {
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
-			}
-			if ($column->getType() !== Column::TYPE_TAG) {
+			$column = $columns[(int)$cell['columnId']] ?? null;
+			if ($column === null || $column->getType() !== Column::TYPE_TAG) {
 				continue;
 			}
 			$cellMapper = $this->getCellMapper($column);
@@ -1676,6 +1700,27 @@ class Row2Mapper {
 				static fn (int $tagId): mixed => $cellMapper->formatRowData($column, ['value' => $tagId]),
 				RowCellTag::idsOf($cell['value']) ?? [],
 			), static fn (mixed $tag): bool => $tag !== null)));
+		}
+	}
+
+	/**
+	 * Gives the file cells of the returned row object the shape a read gives them,
+	 * {id, name, mimetype}, instead of the stored node id, so a client shows the file name
+	 * right after the write. A file the user cannot read reads as {accessible: false}, as on a read.
+	 *
+	 * @param array<int, Column> $columns The row's columns by id.
+	 * @throws InternalError
+	 */
+	private function presentFileCells(Row2 $row, array $columns): void {
+		foreach ($row->getData() as $cell) {
+			$column = $columns[(int)$cell['columnId']] ?? null;
+			if ($column === null || $column->getType() !== Column::TYPE_FILE) {
+				continue;
+			}
+			$nodeId = RowCellFile::idOf($cell['value']);
+			$row->presentCellValue($column->getId(), is_int($nodeId)
+				? $this->getCellMapper($column)->formatRowData($column, ['value' => $nodeId])
+				: null);
 		}
 	}
 
@@ -1898,6 +1943,34 @@ class Row2Mapper {
 	}
 
 	/**
+	 * The node ids the file cells of a row hold, by column id, as they are stored rather
+	 * than as the current user reads them.
+	 *
+	 * @return array<int, int|null>
+	 * @throws InternalError
+	 */
+	public function findStoredFileIds(int $rowId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('column_id', 'value')
+			->from('tables_row_cells_file')
+			->where($qb->expr()->eq('row_id', $qb->createNamedParameter($rowId, IQueryBuilder::PARAM_INT)));
+		$ids = [];
+		try {
+			$result = $qb->executeQuery();
+			try {
+				while ($cell = $result->fetchAssociative()) {
+					$ids[(int)$cell['column_id']] = $cell['value'] === null ? null : (int)$cell['value'];
+				}
+			} finally {
+				$result->closeCursor();
+			}
+		} catch (Exception $e) {
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage(), 0, $e);
+		}
+		return $ids;
+	}
+
+	/**
 	 * The stored values of a column as the API returns them, read one at a time.
 	 *
 	 * @return \Generator<int, mixed>
@@ -1970,9 +2043,24 @@ class Row2Mapper {
 		}
 		try {
 			$this->rowSleeveMapper->deleteAllForTable($tableId);
+			$this->deleteRowLocks('table_id', $tableId);
 		} catch (Exception $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 		}
+	}
+
+	/**
+	 * Removes the edit locks of one row or of every row of a table, inside the caller's
+	 * transaction.
+	 *
+	 * @param 'row_id'|'table_id' $key
+	 * @throws Exception
+	 */
+	private function deleteRowLocks(string $key, int $id): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete(RowLockMapper::TABLE)
+			->where($qb->expr()->eq($key, $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		$qb->executeStatement();
 	}
 
 	public function countRowsForTable(int $tableId): int {

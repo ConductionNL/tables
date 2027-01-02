@@ -1,0 +1,29 @@
+[
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5e601",
+        "cells": {
+            "name": "Main office",
+            "address": "Stationsplein 1, Utrecht",
+            "latitude": 52.089444,
+            "longitude": 5.110278
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5e602",
+        "cells": {
+            "name": "Warehouse",
+            "address": "Havenweg 12, Rotterdam",
+            "latitude": 51.9054,
+            "longitude": 4.4667
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5e603",
+        "cells": {
+            "name": "Branch office",
+            "address": "Grote Markt 5, Groningen",
+            "latitude": 53.2188,
+            "longitude": 6.5675
+        }
+    }
+]

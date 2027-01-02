@@ -10,27 +10,28 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Controller;
 
 use OCA\Tables\Controller\ContextController;
-use OCA\Tables\Db\Context;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
 use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class ContextControllerTest extends TestCase {
 	public function testASchemeImportAnswersWithTheMenuItemsItSkipped(): void {
-		$context = new Context();
+		$context = new Application();
 		$context->setName('Intake');
 		$skipped = [['index' => 2, 'title' => 'Elsewhere', 'reason' => 'Its table x is not part of the application.']];
-		$contextService = $this->createMock(ContextService::class);
+		$contextService = $this->createMock(ApplicationService::class);
 		$contextService->method('importScheme')->willReturn(['context' => $context, 'menuSkipped' => $skipped]);
 		$db = $this->createMock(IDBConnection::class);
 		$db->expects($this->once())->method('commit');
@@ -41,6 +42,30 @@ final class ContextControllerTest extends TestCase {
 		$this->assertSame(['Intake', $skipped], [$response->getData()['name'], $response->getData()['menuSkipped']]);
 	}
 
+	public function testAFailedSettingsDeleteDuringAnApplicationDeleteAnswersTheUsualError(): void {
+		$contextService = $this->createMock(ApplicationService::class);
+		$contextService->method('delete')->willThrowException(new InternalError('The settings of application 7 could not be removed'));
+
+		$response = $this->controller($contextService, $this->createMock(IDBConnection::class))->destroy(7);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+		$this->assertArrayHasKey('message', $response->getData());
+	}
+
+	public function testACreateThatSucceededAnswersTheCreatedApplicationWhenTheReadAfterItFails(): void {
+		$context = new Application();
+		$context->setId(5);
+		$context->setName('Intake');
+		$contextService = $this->createMock(ApplicationService::class);
+		$contextService->expects($this->once())->method('create')->willReturn($context);
+		$contextService->method('findById')->willThrowException(new InternalError('The read failed.'));
+
+		$response = $this->controller($contextService, $this->createMock(IDBConnection::class))->create('Intake', 'star');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([5, 'Intake'], [$response->getData()['id'], $response->getData()['name']]);
+	}
+
 	public static function refusedImports(): array {
 		return [
 			'a bad request' => [new BadRequestError('Invalid tables structure provided.'), Http::STATUS_BAD_REQUEST],
@@ -49,11 +74,9 @@ final class ContextControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedImports
-	 */
+	#[DataProvider('refusedImports')]
 	public function testARefusedSchemeImportAnswersItsStatusAndRollsBack(\Exception $error, int $status): void {
-		$contextService = $this->createMock(ContextService::class);
+		$contextService = $this->createMock(ApplicationService::class);
 		$contextService->method('importScheme')->willThrowException($error);
 		$db = $this->createMock(IDBConnection::class);
 		$db->expects($this->once())->method('rollBack');
@@ -65,7 +88,7 @@ final class ContextControllerTest extends TestCase {
 	}
 
 	public function testASchemeImportThatIsRefusedAnswers400AndRollsBack(): void {
-		$contextService = $this->createMock(ContextService::class);
+		$contextService = $this->createMock(ApplicationService::class);
 		$contextService->method('importScheme')->willThrowException(new BadRequestError('The table to modify is not here.'));
 		$db = $this->createMock(IDBConnection::class);
 		$db->expects($this->once())->method('rollBack');
@@ -76,7 +99,7 @@ final class ContextControllerTest extends TestCase {
 		$this->assertSame('The table to modify is not here.', $response->getData()['message']);
 	}
 
-	private function controller(ContextService $contextService, IDBConnection $db): ContextController {
+	private function controller(ApplicationService $contextService, IDBConnection $db): ContextController {
 		return new ContextController(
 			$this->createMock(IRequest::class),
 			$this->createMock(LoggerInterface::class),

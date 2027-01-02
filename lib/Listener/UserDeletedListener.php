@@ -7,9 +7,10 @@
 
 namespace OCA\Tables\Listener;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\TableMapper;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\AppTemplateService;
 use OCA\Tables\Service\TableService;
 use OCP\DB\Exception;
 use OCP\EventDispatcher\Event;
@@ -24,9 +25,10 @@ class UserDeletedListener implements IEventListener {
 	public function __construct(
 		private readonly TableService $tableService,
 		private readonly TableMapper $tableMapper,
-		private readonly ContextService $contextService,
-		private readonly ContextMapper $contextMapper,
+		private readonly ApplicationService $applicationService,
+		private readonly ApplicationMapper $applicationMapper,
 		private readonly LoggerInterface $logger,
+		private readonly AppTemplateService $templateService,
 	) {
 	}
 
@@ -41,6 +43,7 @@ class UserDeletedListener implements IEventListener {
 		// applications first, so deleting the tables does not detach them from applications that go anyway
 		$applicationFailure = $this->deleteApplications($userId);
 		$tableFailure = $this->deleteTables($userId);
+		$this->templateService->deleteForUser($userId);
 
 		// the server keeps the user marked as deleted and runs the deletion again later
 		$failure = $applicationFailure ?? $tableFailure;
@@ -54,13 +57,13 @@ class UserDeletedListener implements IEventListener {
 	 * @throws Exception when the applications cannot be looked up
 	 */
 	private function deleteApplications(string $userId): ?\Throwable {
-		$contextIds = $this->contextMapper->findIdsOwnedByUser($userId);
+		$contextIds = $this->applicationMapper->findIdsOwnedByUser($userId);
 
 		$this->logger->debug('found ' . count($contextIds) . ' applications for the user');
 		$failure = null;
 		foreach ($contextIds as $contextId) {
 			try {
-				$this->contextService->delete($contextId, $userId);
+				$this->applicationService->delete($contextId, $userId);
 			} catch (\Throwable $e) {
 				$this->logger->error('could not delete application ' . $contextId . ' of the deleted user ' . $userId, ['exception' => $e]);
 				$failure ??= $e;

@@ -26,7 +26,7 @@ Share your tables and views with users and groups within your cloud.
 Have a good time and manage whatever you want.
 
 ]]></description>
-	<version>3.0.0-dev.9</version>
+	<version>3.0.0-dev.25</version>
 	<licence>AGPL-3.0-or-later</licence>
 	<author>Nextcloud GmbH and Nextcloud contributors</author>
 	<namespace>Tables</namespace>
@@ -59,9 +59,19 @@ Have a good time and manage whatever you want.
 			<step>OCA\Tables\Migration\NewDbStructureRepairStep</step>
 			<step>OCA\Tables\Migration\DbRowSleeveSequence</step>
 			<step>OCA\Tables\Migration\FixApplicationNodesWithoutPermissions</step>
+			<step>OCA\Tables\Migration\RemoveDeletedGroupsFromVisibility</step>
+			<step>OCA\Tables\Migration\RemoveRowAuditEntriesWithoutTable</step>
+			<step>OCA\Tables\Migration\MarkLinksOutsideTheirApplicationBroken</step>
+			<step>OCA\Tables\Migration\RemoveDeletedColumnsFromPageSidebars</step>
+			<step>OCA\Tables\Migration\DeleteLinkSharesOfDeletedPages</step>
+			<step>OCA\Tables\Migration\ReplaceLinkTokensAsRowAuthors</step>
+			<step>OCA\Tables\Migration\RegisterApplicationFileType</step>
 			<step>OCA\Tables\Migration\SeedCoreFormats</step>
+			<step>OCA\Tables\Migration\ConvertWidgetFiltersToGroups</step>
+			<step>OCA\Tables\Migration\RepairListPageSettings</step>
 		</post-migration>
 		<install>
+			<step>OCA\Tables\Migration\RegisterApplicationFileType</step>
 			<step>OCA\Tables\Migration\SeedCoreFormats</step>
 		</install>
 	</repair-steps>
@@ -78,6 +88,11 @@ Have a good time and manage whatever you want.
 		<command>OCA\Tables\Command\CleanLegacy</command>
 		<command>OCA\Tables\Command\TransferLegacyRows</command>
 	</commands>
+	<settings>
+		<admin>OCA\Tables\Settings\Admin</admin>
+		<admin>OCA\Tables\Settings\SharingAdmin</admin>
+		<admin>OCA\Tables\Settings\IntegrationAppsSection</admin>
+	</settings>
 	<activity>
 		<settings>
 			<setting>OCA\Tables\Activity\SettingChanges</setting>

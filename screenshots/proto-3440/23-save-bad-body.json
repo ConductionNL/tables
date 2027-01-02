@@ -1,0 +1,12 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 500,
+      "message": ""
+    },
+    "data": {
+      "message": "An unexpected error occurred. More details can be found in the logs. Please reach out to your administration."
+    }
+  }
+}

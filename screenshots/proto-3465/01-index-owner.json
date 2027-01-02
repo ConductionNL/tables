@@ -1,0 +1,53 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": [
+      {
+        "id": 1,
+        "name": "Project desk",
+        "iconName": "briefcase",
+        "description": "Follow customer projects and their budgets",
+        "owner": "admin",
+        "ownerType": 0,
+        "sharing": {
+          "1": {
+            "share_id": 1,
+            "receiver": "reader",
+            "receiver_type": "user",
+            "receiver_display_name": "reader",
+            "display_mode_default": 2,
+            "display_mode": 2
+          }
+        },
+        "nodes": {
+          "1": {
+            "id": 1,
+            "node_id": 1,
+            "node_type": 0,
+            "permissions": 1
+          }
+        },
+        "pages": {
+          "1": {
+            "content": {
+              "1": {
+                "order": 10,
+                "node_rel_id": 1
+              }
+            },
+            "id": 1,
+            "page_type": "startpage",
+            "slug": "dashboard",
+            "title": null,
+            "icon": null,
+            "description": null
+          }
+        }
+      }
+    ]
+  }
+}

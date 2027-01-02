@@ -1,0 +1,115 @@
+[
+	{
+		"template": "case-management",
+		"templateName": "Case management",
+		"mainTable": "cases",
+		"lookupTable": "case-types",
+		"mainTableTitle": "Cases",
+		"lookupTableTitle": "Case types",
+		"mainColumns": [
+			"title",
+			"case_type",
+			"handler",
+			"deadline",
+			"status",
+			"documents",
+			"parties",
+			"department"
+		],
+		"titleColumn": "title",
+		"relationColumn": "case_type",
+		"groupColumn": "status",
+		"defaultColumn": "status",
+		"defaultValue": 1,
+		"shippedMainRows": 8,
+		"shippedLookupRows": 2,
+		"startPage": "dashboard",
+		"startWidgets": [
+			"header",
+			"stat",
+			"data",
+			"chart"
+		],
+		"detailPage": "case",
+		"lookupDetailPage": "case_type",
+		"formPage": "new_case",
+		"formSteps": 3,
+		"pageCount": 5,
+		"lookupRow": {
+			"name": "Journey type",
+			"days": 14
+		},
+		"badLookupRow": {
+			"name": "Journey type",
+			"days": -5
+		},
+		"mainRow": {
+			"title": "Journey row",
+			"deadline": "2027-02-01"
+		},
+		"mainRowEdit": {
+			"status": 3
+		},
+		"numberColumn": null
+	},
+	{
+		"template": "asset-management",
+		"templateName": "Asset management",
+		"mainTable": "assets",
+		"lookupTable": "locations",
+		"mainTableTitle": "Assets",
+		"lookupTableTitle": "Locations",
+		"mainColumns": [
+			"name",
+			"serial",
+			"location",
+			"holder",
+			"purchased",
+			"value",
+			"photo",
+			"documents",
+			"category"
+		],
+		"titleColumn": "name",
+		"relationColumn": "location",
+		"groupColumn": "category",
+		"defaultColumn": null,
+		"defaultValue": null,
+		"shippedMainRows": 8,
+		"shippedLookupRows": 3,
+		"startPage": "dashboard",
+		"startWidgets": [
+			"header",
+			"stat",
+			"cardgrid",
+			"chart",
+			"map"
+		],
+		"detailPage": "asset",
+		"lookupDetailPage": "location",
+		"formPage": "new_asset",
+		"formSteps": 3,
+		"pageCount": 4,
+		"lookupRow": {
+			"name": "Journey place",
+			"address": "Journeyweg 1",
+			"latitude": 52.1,
+			"longitude": 5.1
+		},
+		"badLookupRow": {
+			"name": "Journey place",
+			"latitude": 200
+		},
+		"mainRow": {
+			"name": "Journey row",
+			"serial": "J-1",
+			"value": 1249.5,
+			"category": 1,
+			"purchased": "2026-11-02"
+		},
+		"mainRowEdit": {
+			"category": 2
+		},
+		"numberColumn": "value"
+	}
+]

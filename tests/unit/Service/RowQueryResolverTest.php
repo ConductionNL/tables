@@ -63,6 +63,7 @@ class RowQueryResolverTest extends TestCase {
 			$parameters['fields'] ?? null,
 			$parameters['filter'] ?? null,
 			$parameters['extend'] ?? null,
+			$parameters['filterGroups'] ?? null,
 		);
 		return $this->resolver->resolve($query, $columns ?? $this->columns, $viewFilter, $defaultSort);
 	}
@@ -460,6 +461,35 @@ class RowQueryResolverTest extends TestCase {
 		]), $criteria['search']);
 	}
 
+	public function testAJsonColumnCannotBeSorted(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings holds JSON values, which cannot be sorted on.');
+
+		$this->resolve(['sort' => 'settings'], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testAJsonColumnCannotBeGroupedBy(): void {
+		$this->assertSame(1, $this->resolver->resolveField('name', $this->columns));
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings holds JSON values, which cannot be grouped by.');
+		$this->resolver->resolveField('settings', [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testAJsonColumnCannotBeFiltered(): void {
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('settings does not support the is-equal operator.');
+
+		$this->resolve(['filter' => ['settings' => '{}']], columns: [$this->column(9, 'settings', Column::TYPE_JSON)]);
+	}
+
+	public function testASearchDoesNotLookIntoJsonCells(): void {
+		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->column(9, 'settings', Column::TYPE_JSON)]);
+
+		$this->assertNull($criteria['search']);
+		$this->assertTrue($criteria['matchesNothing']);
+	}
+
 	public function testASearchNoColumnCanMatchMatchesNothing(): void {
 		$criteria = $this->resolve(['search' => 'anything'], [], [], [$this->columns[1]]);
 
@@ -589,9 +619,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider arrayFilterThatDoesNotFitProvider
-	 */
+	#[DataProvider('arrayFilterThatDoesNotFitProvider')]
 	public function testAnArrayFilterThatDoesNotFitItsElementsIsABadRequest(array $filter): void {
 		$this->expectException(BadRequestError::class);
 		$this->resolve(['filter' => $filter], [], [], $this->arrayColumns());
@@ -656,9 +684,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider targetOperatorProvider
-	 */
+	#[DataProvider('targetOperatorProvider')]
 	public function testSeveralTargetsAreFilteredByTheRowIdOfATarget(string $operator): void {
 		$criteria = $this->resolve(['filter' => ['parents' => [$operator => '12']]], [], [], [$this->multiRelationColumn()]);
 
@@ -681,9 +707,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider lackedTargetOperatorProvider
-	 */
+	#[DataProvider('lackedTargetOperatorProvider')]
 	public function testSeveralTargetsHaveNoOperatorForALackedTarget(string $operator): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage(sprintf('parents does not support the %s operator.', $operator));
@@ -701,9 +725,7 @@ class RowQueryResolverTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider noRowIdProvider
-	 */
+	#[DataProvider('noRowIdProvider')]
 	public function testATargetOfSeveralIsARowId(string $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('parents can only be filtered by a row id.');
@@ -727,5 +749,35 @@ class RowQueryResolverTest extends TestCase {
 
 	public function testSeveralTargetsCanBeExtended(): void {
 		$this->assertSame([9], $this->resolve(['extend' => 'parents'], [], [], [$this->multiRelationColumn()])['extendColumnIds']);
+	}
+
+	public function testFilterGroupsNarrowEveryViewGroupAndTheRequestFiltersApplyToEach(): void {
+		$viewFilter = [[['columnId' => 2, 'operator' => 'is-greater-than', 'value' => '18']]];
+		$groups = [
+			[['columnId' => 3, 'operator' => 'is-equal', 'value' => '@selection-id-0']],
+			[['columnId' => 1, 'operator' => 'begins-with', 'value' => 'a'], ['columnId' => Column::TYPE_META_CREATED_BY, 'operator' => 'is-equal', 'value' => 'jane']],
+		];
+
+		$criteria = $this->resolve(['filter' => ['name' => ['contains' => 'x']], 'filterGroups' => json_encode($groups)], $viewFilter);
+
+		$requestFilter = ['columnId' => 1, 'operator' => 'contains', 'value' => 'x', 'literal' => true];
+		$this->assertSame([
+			[$viewFilter[0][0], $groups[0][0], $requestFilter],
+			[$viewFilter[0][0], $groups[1][0], $groups[1][1], $requestFilter],
+		], $criteria['filter']);
+	}
+
+	public function testFilterGroupsOnAnUnknownColumnOrWithAnOperatorTheTypeLacksAreRefused(): void {
+		foreach ([
+			[[['columnId' => 99, 'operator' => 'is-equal', 'value' => 'x']]],
+			[[['columnId' => 2, 'operator' => 'contains', 'value' => 'x']]],
+		] as $groups) {
+			try {
+				$this->resolve(['filterGroups' => json_encode($groups)]);
+				$this->fail('filter groups ' . json_encode($groups) . ' were accepted');
+			} catch (BadRequestError) {
+				$this->addToAssertionCount(1);
+			}
+		}
 	}
 }

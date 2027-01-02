@@ -235,7 +235,7 @@ export default {
 			this.errorMessage = t('tables', 'Could not import due to unknown errors.')
 
 			try {
-				const url = generateOcsUrl('/apps/tables/api/2/contexts/' + this.contextId + '/scheme/preview-changes')
+				const url = generateOcsUrl('/apps/tables/api/2/applications/' + this.contextId + '/scheme/preview-changes')
 				const res = await axios.post(url, {
 					updateScheme: this.schemeData
 				})
@@ -260,7 +260,7 @@ export default {
 			this.loading = true
 			this.importFailed = false
 			try {
-				const url = generateOcsUrl('/apps/tables/api/2/contexts/' + this.contextId + '/scheme/import')
+				const url = generateOcsUrl('/apps/tables/api/2/applications/' + this.contextId + '/scheme/import')
 				const res = await axios.post(url, this.schemeData)
 
 				if (res.status === 200) {

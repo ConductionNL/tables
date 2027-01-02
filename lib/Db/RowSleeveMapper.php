@@ -58,15 +58,43 @@ class RowSleeveMapper extends QBMapper {
 	}
 
 	/**
+	 * The rows that have one of the uuids, looked up in chunks.
+	 *
+	 * @param string[] $uuids
+	 * @return array<string, RowSleeve> by uuid
+	 * @throws Exception
+	 */
+	public function findByUuids(array $uuids): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->in('uuid', $qb->createParameter('chunk')));
+
+		$sleeves = [];
+		foreach (array_chunk(array_values(array_unique($uuids)), Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('chunk', $chunk, IQueryBuilder::PARAM_STR_ARRAY);
+			foreach ($this->findEntities($qb) as $sleeve) {
+				$sleeves[(string)$sleeve->getUuid()] = $sleeve;
+			}
+		}
+		return $sleeves;
+	}
+
+	/**
 	 * Keeps an archived UUID unless another row already has it, in which case
 	 * the imported row gets a new one.
 	 *
+	 * @param bool $uuidIsFree the caller already found no row with the archived UUID
 	 * @throws Exception
 	 */
-	public function insertImported(RowSleeve $sleeve, ?string $archivedUuid): RowSleeve {
-		// Look the UUID up rather than running into the unique index, because the
-		// import runs inside a transaction that a constraint violation would cancel.
-		if ($archivedUuid !== null) {
+	public function insertImported(RowSleeve $sleeve, ?string $archivedUuid, bool $uuidIsFree = false): RowSleeve {
+		// Stored UUIDs are lowercase, so the lookup must be too
+		$archivedUuid = $archivedUuid === null ? null : strtolower($archivedUuid);
+		if ($archivedUuid !== null && $uuidIsFree) {
+			$sleeve->setUuid($archivedUuid);
+		} elseif ($archivedUuid !== null) {
+			// Look the UUID up rather than running into the unique index, because the
+			// import runs inside a transaction that a constraint violation would cancel.
 			try {
 				$this->findByUuid($archivedUuid);
 			} catch (DoesNotExistException) {

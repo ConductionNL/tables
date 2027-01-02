@@ -42,6 +42,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\EventDispatcher\IEventDispatcher;
+use OCP\IConfig;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -130,7 +131,9 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			return $table;
 		});
 
-		$this->serializer = new RowObjectSerializer($rowSleeveMapper, $this->createMock(RowCellUsergroupMapper::class), $logger);
+		$config = $this->createMock(IConfig::class);
+		$config->method('getSystemValueString')->willReturn('UTC');
+		$this->serializer = new RowObjectSerializer($rowSleeveMapper, $this->createMock(RowCellUsergroupMapper::class), $logger, $this->createMock(\OCA\Tables\Service\ContactService::class), $this->createMock(\OCA\Tables\Service\CalendarItemService::class), $this->createMock(\OCP\IUserSession::class));
 		$resolver = new RowQueryResolver();
 
 		$this->rowService = new RowService(
@@ -150,7 +153,9 @@ class RowRelationExtenderDatabaseTest extends DatabaseTestCase {
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 		);
 		$this->extender = new RowRelationExtender($this->rowService, $this->serializer);
 

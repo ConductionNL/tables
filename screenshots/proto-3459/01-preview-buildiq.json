@@ -1,0 +1,165 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "tables": [
+        {
+          "slug": "applicants",
+          "action": "create",
+          "changed": [],
+          "columns": [
+            {
+              "technicalName": "name",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "email",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "website",
+              "action": "create",
+              "changed": []
+            }
+          ],
+          "views": []
+        },
+        {
+          "slug": "permit-requests",
+          "action": "create",
+          "changed": [],
+          "columns": [
+            {
+              "technicalName": "subject",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "applicant",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "status",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "fee",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "pages",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "urgent",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "submitted",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "decisiondate",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "notes",
+              "action": "create",
+              "changed": []
+            },
+            {
+              "technicalName": "channels",
+              "action": "create",
+              "changed": []
+            }
+          ],
+          "views": []
+        }
+      ],
+      "pages": [
+        {
+          "slug": "dashboard",
+          "action": "change",
+          "changed": [
+            "type",
+            "title",
+            "icon",
+            "description",
+            "widgets"
+          ]
+        }
+      ],
+      "menu": [
+        {
+          "target": {
+            "page": "dashboard"
+          },
+          "action": "create",
+          "changed": []
+        },
+        {
+          "target": {
+            "table": "permit-requests"
+          },
+          "action": "create",
+          "changed": []
+        },
+        {
+          "target": {
+            "table": "applicants"
+          },
+          "action": "create",
+          "changed": []
+        }
+      ],
+      "relations": [],
+      "dropped": [
+        {
+          "path": "schemas.PermitRequest.properties.address",
+          "reason": "an object property; Tables has no column for nested objects"
+        },
+        {
+          "path": "schemas.PermitRequest.properties.documents",
+          "reason": "a list of relations; a relation column holds one target"
+        },
+        {
+          "path": "schemas.PermitRequest.properties.supervisor",
+          "reason": "relation to Employee, which is not a schema of this package"
+        },
+        {
+          "path": "manifest.pages.requests-detail",
+          "reason": "a detail page; only index pages of a schema in the package become menu items"
+        },
+        {
+          "path": "manifest.pages.settings",
+          "reason": "a custom page; only index pages of a schema in the package become menu items"
+        },
+        {
+          "path": "manifest.menu.settings",
+          "reason": "a menu entry that does not open an index page of the package"
+        },
+        {
+          "path": "manifest.dependencies",
+          "reason": "out of scope for Tables"
+        },
+        {
+          "path": "manifest.flows",
+          "reason": "out of scope for Tables"
+        }
+      ]
+    }
+  }
+}

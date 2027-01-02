@@ -17,6 +17,7 @@ use OCA\Tables\Service\ColumnTypes\TagBusiness;
 use OCA\Tables\Service\TagService;
 use OCP\IUser;
 use OCP\IUserSession;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -54,9 +55,7 @@ class TagBusinessTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidValuesProvider
-	 */
+	#[DataProvider('invalidValuesProvider')]
 	public function testRefusesValuesThatAreNoListOfTagIds(mixed $value): void {
 		$this->expectException(BadRequestError::class);
 		$this->expectExceptionMessage('Expected a list of tag ids.');

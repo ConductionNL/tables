@@ -1,0 +1,98 @@
+[
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f601",
+        "cells": {
+            "name": "Laptop 14 inch",
+            "serial": "LT-2024-0012",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e601",
+            "purchased": "2024-03-12",
+            "value": 1249.0,
+            "photo": "files/photos/laptop-14-inch.png",
+            "category": 1
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f602",
+        "cells": {
+            "name": "Laptop 16 inch",
+            "serial": "LT-2025-0031",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e603",
+            "purchased": "2025-01-20",
+            "value": 1899.0,
+            "photo": "files/photos/laptop-16-inch.png",
+            "category": 1
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f603",
+        "cells": {
+            "name": "Phone, reception",
+            "serial": "PH-2024-0007",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e601",
+            "purchased": "2024-06-03",
+            "value": 649.5,
+            "photo": "files/photos/phone-reception.png",
+            "category": 2
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f604",
+        "cells": {
+            "name": "Phone, field service",
+            "serial": "PH-2025-0014",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e602",
+            "purchased": "2025-02-17",
+            "value": 729.0,
+            "photo": "files/photos/phone-field-service.png",
+            "category": 2
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f605",
+        "cells": {
+            "name": "Standing desk",
+            "serial": "FU-2023-0102",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e601",
+            "purchased": "2023-09-01",
+            "value": 845.0,
+            "photo": "files/photos/standing-desk.png",
+            "category": 3
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f606",
+        "cells": {
+            "name": "Meeting table",
+            "serial": "FU-2022-0040",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e603",
+            "purchased": "2022-11-15",
+            "value": 1320.0,
+            "photo": "files/photos/meeting-table.png",
+            "category": 3
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f607",
+        "cells": {
+            "name": "Delivery van",
+            "serial": "VH-2023-0002",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e602",
+            "purchased": "2023-04-28",
+            "value": 38500.0,
+            "photo": "files/photos/delivery-van.png",
+            "category": 4
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a71-92b3c4d5f608",
+        "cells": {
+            "name": "Electric cargo bike",
+            "serial": "VH-2025-0005",
+            "location": "019b6a2e-5c00-7a10-8a71-92b3c4d5e601",
+            "purchased": "2025-05-09",
+            "value": 4750.0,
+            "photo": "files/photos/electric-cargo-bike.png",
+            "category": 4
+        }
+    }
+]

@@ -111,7 +111,7 @@ class ApiTablesController extends AOCSController {
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
 	public function showScheme(int $id): DataResponse {
 		try {
-			return new DataResponse($this->service->getScheme($id)->jsonSerialize());
+			return new DataResponse($this->service->getScheme($id, $this->userId)->jsonSerialize());
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (InternalError $e) {
@@ -125,7 +125,7 @@ class ApiTablesController extends AOCSController {
 	 * creates table from scheme
 	 *
 	 * @param string $title title of new table
-	 * @param string $emoji emoji
+	 * @param string|null $emoji emoji, null for none as a scheme export gives it
 	 * @param string $description description
 	 * @param list<TablesColumn> $columns columns
 	 * @param list<TablesView> $views views
@@ -138,7 +138,7 @@ class ApiTablesController extends AOCSController {
 	 * 400: Invalid request data
 	 */
 	#[NoAdminRequired]
-	public function createFromScheme(string $title, string $emoji, string $description, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $uuid = null): DataResponse {
+	public function createFromScheme(string $title, ?string $emoji, string $description, array $columns, array $views, array $columnOrder = [], array $sort = [], ?string $uuid = null): DataResponse {
 		try {
 			ColumnSettings::createFromInputArray($columnOrder);
 			SortRuleSet::createFromInputArray($sort);
@@ -326,7 +326,7 @@ class ApiTablesController extends AOCSController {
 	 *
 	 * @param int $id Table ID
 	 * @param string $title Title of the table
-	 * @param string $emoji Emoji of the table
+	 * @param string|null $emoji Emoji of the table, null for none as a scheme export gives it
 	 * @param string $description description of the table
 	 * @param array{addColumns: list<TablesColumn>, modifyColumns: list<TablesColumn>, removeColumns: list<TablesColumn>} $columns definitions of columns to add, remove or modify
 	 * @param list<TablesView> $views Definition of the views
@@ -340,7 +340,7 @@ class ApiTablesController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: Application::NODE_TYPE_TABLE, idParam: 'id')]
-	public function importScheme(int $id, string $title, string $emoji, string $description, array $columns, array $views, array $columnOrder = [], array $sort = []): DataResponse {
+	public function importScheme(int $id, string $title, ?string $emoji, string $description, array $columns, array $views, array $columnOrder = [], array $sort = []): DataResponse {
 		try {
 			$this->db->beginTransaction();
 			$this->service->update($id, $title, $emoji, $description, null, $this->userId);

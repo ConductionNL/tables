@@ -9,8 +9,8 @@ declare(strict_types=1);
 namespace OCA\Tables\Controller;
 
 use InvalidArgumentException;
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -19,8 +19,8 @@ use OCA\Tables\Helper\IconHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ContextNodeInputSet;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -47,7 +47,7 @@ class ContextController extends AOCSController {
 		LoggerInterface $logger,
 		IL10N $n,
 		string $userId,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $applicationService,
 		private readonly TableService $tableService,
 		private readonly IDBConnection $db,
 		private readonly ColumnService $columnService,
@@ -68,7 +68,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function index(): DataResponse {
 		try {
-			$contexts = $this->contextService->findAll($this->userId);
+			$contexts = $this->applicationService->findAll($this->userId);
 			return new DataResponse($this->contextsToArray($contexts));
 		} catch (InternalError|Exception $e) {
 			return $this->handleError($e);
@@ -88,7 +88,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function show(int $contextId): DataResponse {
 		try {
-			$context = $this->contextService->findById($contextId, $this->userId);
+			$context = $this->applicationService->findById($contextId, $this->userId);
 			return new DataResponse($context->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -124,7 +124,7 @@ class ContextController extends AOCSController {
 			} catch (InvalidArgumentException $e) {
 				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
-			return new DataResponse($this->contextService->create(
+			$context = $this->applicationService->create(
 				$name,
 				$iconName,
 				$description,
@@ -132,8 +132,16 @@ class ContextController extends AOCSController {
 				$this->userId,
 				0,
 				$slug,
-			)->jsonSerialize());
-		} catch (Exception $e) {
+			);
+			// The answer has the shape of the read, so a client reads both the same way; when that
+			// read fails, the created application is answered as it was stored, as the create succeeded
+			try {
+				$context = $this->applicationService->findById($context->getId(), $this->userId);
+			} catch (Exception|InternalError|NotFoundError $e) {
+				$this->logger->warning('Application ' . $context->getId() . ' was created, but reading it back failed: ' . $e->getMessage(), ['exception' => $e]);
+			}
+			return new DataResponse($context->jsonSerialize());
+		} catch (Exception|InternalError|NotFoundError $e) {
 			return $this->handleError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
@@ -174,7 +182,7 @@ class ContextController extends AOCSController {
 			} catch (InvalidArgumentException $e) {
 				return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 			}
-			return new DataResponse($this->contextService->update(
+			return new DataResponse($this->applicationService->update(
 				$contextId,
 				$this->userId,
 				$name,
@@ -209,8 +217,8 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function destroy(int $contextId): DataResponse {
 		try {
-			return new DataResponse($this->contextService->delete($contextId, $this->userId)->jsonSerialize());
-		} catch (Exception $e) {
+			return new DataResponse($this->applicationService->delete($contextId, $this->userId)->jsonSerialize());
+		} catch (Exception|InternalError $e) {
 			return $this->handleError($e);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -222,7 +230,7 @@ class ContextController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the context
 	 * @param string $newOwnerId ID of the new owner
-	 * @param int $newOwnerType any Application::OWNER_TYPE_* constant
+	 * @param int $newOwnerType any AppInfo::OWNER_TYPE_* constant
 	 *
 	 * @return DataResponse<Http::STATUS_OK, TablesContext, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -237,10 +245,10 @@ class ContextController extends AOCSController {
 	 * @psalm-param int<0, 0> $newOwnerType
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_OWNER, type: 'context', idParam: 'contextId')]
 	public function transfer(int $contextId, string $newOwnerId, int $newOwnerType = 0): DataResponse {
 		try {
-			return new DataResponse($this->contextService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
+			return new DataResponse($this->applicationService->transfer($contextId, $newOwnerId, $newOwnerType)->jsonSerialize());
 		} catch (Exception|MultipleObjectsReturnedException $e) {
 			return $this->handleError($e);
 		} catch (DoesNotExistException $e) {
@@ -269,7 +277,7 @@ class ContextController extends AOCSController {
 	#[NoAdminRequired]
 	public function updateContentOrder(int $contextId, int $pageId, array $content): DataResponse {
 		try {
-			$context = $this->contextService->findById($contextId, $this->userId);
+			$context = $this->applicationService->findById($contextId, $this->userId);
 		} catch (Exception|InternalError $e) {
 			return $this->handleError($e);
 		} catch (NotFoundError $e) {
@@ -279,7 +287,7 @@ class ContextController extends AOCSController {
 			return $this->handleBadRequestError(new BadRequestError('Page not found in given Context'));
 		}
 
-		return new DataResponse($this->contextService->updateContentOrder($pageId, $content));
+		return new DataResponse($this->applicationService->updateContentOrder($pageId, $content));
 	}
 
 	/**
@@ -296,10 +304,10 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function exportScheme(int $contextId): DataResponse {
 		try {
-			$contextScheme = $this->contextService->getScheme($contextId, $this->userId);
+			$contextScheme = $this->applicationService->getScheme($contextId, $this->userId);
 			return new DataResponse($contextScheme->jsonSerialize());
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -329,10 +337,10 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	public function previewSchemeChanges(int $contextId, array $updateScheme): DataResponse {
 		try {
-			$changes = $this->contextService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
+			$changes = $this->applicationService->compareSchemeChanges($contextId, $updateScheme, $this->userId);
 			return new DataResponse($changes);
 		} catch (NotFoundError $e) {
 			return $this->handleNotFoundError($e);
@@ -355,7 +363,8 @@ class ContextController extends AOCSController {
 	 * @param list<array{node_type: int, node_uuid: string, permissions: int, slug?: string}> $nodes Ordered meta data of the related nodes, at most 1000. Each must name a table or view that is a node of the context, comes with a table to be added, or is the only one with its uuid that the user can manage; otherwise the whole import is refused with 400 before anything is written. A new node keeps its slug from the scheme when it is valid, unreserved and free
 	 * @psalm-param array{addTables: list<TablesTable>, modifyTables: list<TablesTable>} $tables Tables to be added or modified
 	 * @param list<TablesMenuSchemeItem>|null $menu Menu of the scheme, replacing the menu of the context: pages by slug, or a page the import adds by `#<position>` among `pages`, tables and views by uuid, the group of an item by its position in the list; items that cannot be used here are skipped. Left out, the menu stays as it is
-	 * @param list<array<string, mixed>>|null $pages Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+	 * @param list<array<string, mixed>>|null $pages Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are
+	 * @param array{schema?: array<string, mixed>, values?: array<string, mixed>}|null $settings Settings of the application with their schema, replacing the stored ones; the values must match the schema or the whole import is refused with 400 before anything is written. Empty settings remove them. Left out, the settings stay as they are. Preferences are never part of a scheme
 	 *
 	 * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
@@ -365,14 +374,14 @@ class ContextController extends AOCSController {
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null, ?array $pages = null): DataResponse {
-		if ($pages !== null && !ContextService::areSchemePages($pages)) {
+	#[RequirePermission(permission: AppInfo::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	public function importScheme(int $contextId, string $name, string $iconName, string $description, array $nodes, array $tables, ?array $menu = null, ?array $pages = null, ?array $settings = null): DataResponse {
+		if ($pages !== null && !ApplicationService::areSchemePages($pages)) {
 			return $this->handleBadRequestError(new BadRequestError('The pages of a scheme must be objects.'));
 		}
 		try {
 			$this->db->beginTransaction();
-			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->contextService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages);
+			['context' => $context, 'menuSkipped' => $menuSkipped] = $this->applicationService->importScheme($contextId, $name, $iconName, $description, $nodes, $tables, $this->userId, $menu, $pages, $settings);
 			$this->db->commit();
 			return new DataResponse($context->jsonSerialize() + ['menuSkipped' => $menuSkipped]);
 		} catch (BadRequestError $e) {
@@ -400,7 +409,7 @@ class ContextController extends AOCSController {
 	}
 
 	/**
-	 * @param Context[] $contexts
+	 * @param Application[] $contexts
 	 * @return array
 	 */
 	protected function contextsToArray(array $contexts): array {

@@ -60,8 +60,9 @@ class MenuController extends AOCSController {
 	 * 404: Not found, also when the user has no access to the application
 	 */
 	#[NoAdminRequired]
-	#[RequirePermission(permission: Application::PERMISSION_READ, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/menu', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/menu', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function index(int $contextId): DataResponse {
 		try {
 			$menu = $this->menuService->findAll($contextId, $this->userId);
@@ -94,8 +95,9 @@ class MenuController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'POST', url: '/api/2/contexts/{contextId}/menu', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'POST', url: '/api/2/applications/{contextId}/menu', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function create(int $contextId, ?string $title = null, ?string $icon = null, ?string $description = null, ?array $target = null): DataResponse {
 		try {
 			return new DataResponse($this->menuService->create($contextId, $title, $icon, $description, $target === null ? null : MenuTarget::fromArray($target), $this->userId));
@@ -131,8 +133,9 @@ class MenuController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequestHeader(name: 'if-match', description: 'The ETag of the menu the order was built from')]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/menu/order', requirements: ['contextId' => '\d+'])]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/menu/order', requirements: ['contextId' => '\d+'], postfix: 'application')]
 	public function order(int $contextId, array $items): DataResponse {
 		try {
 			$order = MenuOrderEntry::listFromArray($items);
@@ -174,11 +177,47 @@ class MenuController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'PATCH', url: '/api/2/contexts/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	#[ApiRoute(verb: 'PATCH', url: '/api/2/applications/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'], postfix: 'application')]
 	public function update(int $contextId, int $itemId, ?string $title = null, ?string $icon = null, ?string $description = null, ?array $target = null): DataResponse {
 		try {
 			return new DataResponse($this->menuService->update($contextId, $itemId, $title, $icon, $description, $target === null ? null : MenuTarget::fromArray($target), $this->userId));
+		} catch (BadRequestError $e) {
+			return $this->handleBadRequestError($e);
+		} catch (NotFoundError $e) {
+			return $this->handleNotFoundError($e);
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (Exception $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
+	 * [api v2] Limit an item of a menu to groups
+	 *
+	 * Who is in none of the groups does not see the item, nor the items of a group item.
+	 * The groups never grant access to what the item opens; table and view permissions
+	 * still apply. Managers of the application always see every item with its groups.
+	 *
+	 * @param int $contextId ID of the application
+	 * @param int $itemId ID of the item
+	 * @param list<string>|null $groups Group ids; null or an empty list shows the item to everyone
+	 * @return DataResponse<Http::STATUS_OK, TablesMenuItem, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 *
+	 * 200: Groups stored
+	 * 400: Not a list of existing group ids, or more than 50
+	 * 403: No permissions
+	 * 404: Not found
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: 20, period: 60)]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/menu/{itemId}/groups', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	public function groups(int $contextId, int $itemId, ?array $groups = null): DataResponse {
+		try {
+			return new DataResponse($this->menuService->setGroups($contextId, $itemId, $groups, $this->userId));
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (NotFoundError $e) {
@@ -207,8 +246,9 @@ class MenuController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
-	#[RequirePermission(permission: Application::PERMISSION_MANAGE, typeParam: 'context', idParam: 'contextId')]
+	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
 	#[ApiRoute(verb: 'DELETE', url: '/api/2/contexts/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'])]
+	#[ApiRoute(verb: 'DELETE', url: '/api/2/applications/{contextId}/menu/{itemId}', requirements: ['contextId' => '\d+', 'itemId' => '\d+'], postfix: 'application')]
 	public function destroy(int $contextId, int $itemId): DataResponse {
 		try {
 			return new DataResponse($this->menuService->delete($contextId, $itemId, $this->userId));

@@ -30,4 +30,22 @@ class WidgetTest extends TestCase {
 
 		$this->assertSame($serialised, json_encode($widget->getSettingsForResponse()));
 	}
+
+	public static function storedStyles(): array {
+		return [
+			'none' => [null, null],
+			'theme colours' => ['{"background":"success","border":"error"}', ['background' => 'success', 'border' => 'error']],
+			'only a border' => ['{"border":"primary"}', ['background' => null, 'border' => 'primary']],
+			'a free colour no longer allowed' => ['{"background":"#ff0000"}', null],
+			'broken' => ['{broken', null],
+		];
+	}
+
+	#[DataProvider('storedStyles')]
+	public function testTheStyleAnswersOnlyValidThemeColours(?string $stored, ?array $expected): void {
+		$widget = new Widget();
+		$widget->setStyle($stored);
+
+		$this->assertSame($expected, $widget->getStyleForResponse());
+	}
 }

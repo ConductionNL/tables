@@ -1,0 +1,17 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "case-management",
+        "name": "Case management",
+        "icon": null,
+        "description": "Register cases, their type and who handles them, with a deadline per case."
+    },
+    "dependencies": [],
+    "nodes": [],
+    "links": [],
+    "tables": [
+        "case-types",
+        "cases"
+    ]
+}

@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Constants\ColumnType;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Db\QBMapper;
@@ -114,6 +115,44 @@ class ColumnMapper extends QBMapper {
 			$result[] = $column;
 		}
 		return $result;
+	}
+
+	/**
+	 * Every column of one type, in all tables.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function findAllByType(string $type): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
+			->orderBy('table_id')
+			->addOrderBy('id');
+		return array_values($this->findEntities($qb));
+	}
+
+	/**
+	 * Relation columns whose rows are labelled by the given column.
+	 *
+	 * The label is read in PHP: custom_settings is a json column, and PostgreSQL has no
+	 * LIKE on json, so filtering it in SQL fails there.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function findRelationsLabelledBy(int $columnId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter(ColumnType::RELATION->value)))
+			->andWhere($qb->expr()->neq('id', $qb->createNamedParameter($columnId, IQueryBuilder::PARAM_INT)));
+
+		return array_values(array_filter(
+			$this->findEntities($qb),
+			static fn (Column $relation): bool => (int)($relation->getCustomSettingsArray()[Column::RELATION_LABEL_COLUMN] ?? 0) === $columnId,
+		));
 	}
 
 	/**

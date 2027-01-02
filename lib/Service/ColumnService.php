@@ -15,20 +15,24 @@ use OCA\Tables\BackgroundJob\ReindexColumnJob;
 use OCA\Tables\Constants\ColumnType;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\RowCellRelationMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\ArrayColumnSettings;
 use OCA\Tables\Model\SelectionOptions;
 use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\ResponseDefinitions;
+use OCA\Tables\Service\ColumnTypes\JsonSchemaCheck;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ValueObject\Title;
 use OCA\Tables\Service\ValueObject\ViewColumnInformation;
@@ -36,7 +40,9 @@ use OCA\Tables\Validation\ColumnDtoValidator;
 use OCA\Tables\Vendor\Symfony\Component\Uid\Uuid;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\AppFramework\Db\TTransactional;
 use OCP\BackgroundJob\IJobList;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
 
@@ -44,6 +50,8 @@ use Psr\Log\LoggerInterface;
  * @psalm-import-type TablesColumn from ResponseDefinitions
  */
 class ColumnService extends SuperService {
+	use TTransactional;
+
 	// length of tables_columns.format and tables_formats.technical_name
 	private const FORMAT_NAME_MAX_LENGTH = 64;
 
@@ -65,10 +73,14 @@ class ColumnService extends SuperService {
 		private readonly ColumnDtoValidator $columnDtoValidator,
 		private readonly AuditLogServiceInterface $auditLogService,
 		private readonly IJobList $jobList,
+		private readonly PageMapper $pageMapper,
+		private readonly IDBConnection $db,
 		private readonly FormatService $formatService,
 		private readonly FormatValueValidator $formatValueValidator,
 		private readonly RowCellRelationMapper $rowCellRelationMapper,
 		private readonly FailingValuesCounter $failingValuesCounter,
+		private readonly PageListService $pageListService,
+		private readonly JsonSchemaCheck $jsonSchemaCheck = new JsonSchemaCheck(),
 	) {
 		parent::__construct($logger, $userId, $permissionsService);
 	}
@@ -527,6 +539,23 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Refuses custom settings whose JSON Schema fragment cannot be used to check values.
+	 *
+	 * @param array<array-key, mixed> $settings
+	 * @throws BadRequestError
+	 */
+	private function assertJsonSchemaIsUsable(array $settings): void {
+		if (!array_key_exists(JsonSchemaCheck::SETTINGS_KEY, $settings)) {
+			return;
+		}
+		$problem = $this->jsonSchemaCheck->fragmentProblem($settings[JsonSchemaCheck::SETTINGS_KEY]);
+		if ($problem !== null) {
+			$translatedMessage = $this->l->t('The JSON Schema of the column is not usable: %s', [$problem]);
+			throw new BadRequestError($translatedMessage, 0, null, $translatedMessage);
+		}
+	}
+
+	/**
 	 * Validate custom settings
 	 *
 	 * @param string|null $customSettings JSON encoded custom settings
@@ -567,6 +596,19 @@ class ColumnService extends SuperService {
 
 		if (isset($settings['showPreview']) && !is_bool($settings['showPreview'])) {
 			$translatedMessage = $this->l->t('Show preview must be a boolean value.');
+			throw new BadRequestError(
+				$translatedMessage,
+				0,
+				null,
+				$translatedMessage
+			);
+		}
+
+		$this->assertJsonSchemaIsUsable($settings);
+
+		if (array_key_exists(CalendarItemService::SETTING_KINDS, $settings)
+			&& !CalendarItemService::isValidKinds($settings[CalendarItemService::SETTING_KINDS])) {
+			$translatedMessage = $this->l->t('Accepted calendar item kinds must be "event", "task" or both.');
 			throw new BadRequestError(
 				$translatedMessage,
 				0,
@@ -840,6 +882,62 @@ class ColumnService extends SuperService {
 	}
 
 	/**
+	 * Takes a deleted column out of the sidebar tabs of every detail page that reads it.
+	 *
+	 * @throws \OCP\DB\Exception
+	 * @throws \JsonException
+	 */
+	private function deleteColumnFromPageSidebars(int $columnId): void {
+		foreach ($this->pageMapper->findWithSidebar() as $page) {
+			$tabs = $page->getSidebarList();
+			if ($tabs === null) {
+				continue;
+			}
+			$left = PageSidebar::withoutColumn($tabs, $columnId);
+			if ($left !== $tabs) {
+				$page->setSidebarList($left);
+				$this->pageMapper->update($page);
+			}
+		}
+	}
+
+	/**
+	 * Refuses when a relation column labels its rows with this column, so deleting it would leave that relation without labels. Only the relations in tables the user can read are named; the others are counted.
+	 *
+	 * @throws ConflictError
+	 * @throws InternalError
+	 */
+	public function assertNotARelationLabel(int $id, ?string $userId = null): void {
+		try {
+			$relations = $this->mapper->findRelationsLabelledBy($id);
+		} catch (\OCP\DB\Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($relations === []) {
+			return;
+		}
+		$userId ??= $this->userId;
+		$names = [];
+		$hidden = 0;
+		foreach ($relations as $relation) {
+			if ($this->permissionsService->canReadColumnsByTableId((int)$relation->getTableId(), $userId)) {
+				$names[] = '"' . $relation->getTitle() . '" (column ' . $relation->getId() . ', table ' . $relation->getTableId() . ')';
+			} else {
+				$hidden++;
+			}
+		}
+		$parts = [];
+		if ($names !== []) {
+			$parts[] = 'the relation column ' . implode(', ', $names);
+		}
+		if ($hidden > 0) {
+			$parts[] = $hidden . ($hidden === 1 ? ' relation column in a table' : ' relation columns in tables') . ' you cannot see';
+		}
+		throw new ConflictError('Column ' . $id . ' labels the rows of ' . implode(' and ', $parts) . '. Choose another label column there first.');
+	}
+
+	/**
 	 * @param int $id
 	 * @param bool $skipRowCleanup
 	 * @param null|string $userId
@@ -865,13 +963,8 @@ class ColumnService extends SuperService {
 			throw new PermissionError('delete column id = ' . $id . ' is not allowed.');
 		}
 
+		$table = null;
 		if (!$skipRowCleanup) {
-			try {
-				$this->rowService->deleteColumnDataFromRows($item);
-			} catch (InternalError $e) {
-				$this->logger->error($e->getMessage(), ['exception' => $e]);
-				throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
-			}
 			try {
 				$table = $this->tableMapper->find($item->getTableId());
 			} catch (DoesNotExistException|MultipleObjectsReturnedException|\OCP\DB\Exception $e) {
@@ -880,9 +973,24 @@ class ColumnService extends SuperService {
 			}
 		}
 
+		// the cells, the column and its place in views go together or not at all
 		try {
-			$this->mapper->delete($item);
-		} catch (\OCP\DB\Exception $e) {
+			$this->atomic(function () use ($item, $id, $table): void {
+				if ($table !== null) {
+					$this->rowService->deleteColumnDataFromRows($item);
+				}
+				$this->mapper->delete($item);
+				if ($table !== null) {
+					$this->viewService->deleteColumnDataFromViews($id, $table);
+				}
+				$this->deleteColumnFromPageSidebars($item->getId());
+				$this->pageMapper->removeColumnFromForms($id);
+				$this->pageListService->removeColumn($id);
+			}, $this->db);
+		} catch (InternalError $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		} catch (\OCP\DB\Exception|\JsonException $e) {
 			$this->logger->error($e->getMessage(), ['exception' => $e]);
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
@@ -900,8 +1008,7 @@ class ColumnService extends SuperService {
 			author: $userId ?? $this->userId,
 		);
 
-		if (!$skipRowCleanup) {
-			$this->viewService->deleteColumnDataFromViews($id, $table);
+		if ($table !== null) {
 			$this->auditLogService->log(Operation::ColumnDeleted, 'Column with ID: %s of table with ID: %s was deleted', [
 				'columnId' => $id,
 				'tableId' => $item->getTableId(),
@@ -1033,6 +1140,7 @@ class ColumnService extends SuperService {
 	 * @return int
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when the column's JSON Schema cannot be used
 	 */
 	public function importColumn(Table $table, array $column): int {
 		$item = new Column();
@@ -1080,6 +1188,9 @@ class ColumnService extends SuperService {
 		$item->setUsergroupSelectGroups($column['usergroupSelectGroups']);
 		$item->setUsergroupSelectTeams($column['usergroupSelectTeams']);
 		$item->setShowUserStatus($column['showUserStatus']);
+		if (is_array($column['customSettings'] ?? null)) {
+			$this->assertJsonSchemaIsUsable($column['customSettings']);
+		}
 		$item->setCustomSettings($this->setRelationTargetAuthor(json_encode($column['customSettings']) ?: null, $this->userId));
 		// an array column of an unknown element type could not be read or written
 		$this->assertArrayColumnIsValid($item);

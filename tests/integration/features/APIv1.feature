@@ -367,7 +367,7 @@ Feature: APIv1
       | node  | table:t2:read                |
 
 @api1 @contexts @contexts-sharing
-  Scenario: Share a context with a user does not grant permissions
+  Scenario: Share a context with a user without permissions grants the data permissions
     Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1" as "t1" via v2
     And table "Table 2 via api v2" with emoji "📸" exists for user "participant1" as "t2" via v2
     And user "participant1" creates the Context "c1" with name "NoPermContext" with icon "tennis" and description "No permissions" and nodes:
@@ -377,14 +377,14 @@ Feature: APIv1
     When user "participant1" shares the Context "c1" to "user" "participant2"
     Then the reported status is "200"
     Then user "participant2" has the following context permissions for "c1"
-      | read    | 0 |
-      | create  | 0 |
-      | update  | 0 |
-      | delete  | 0 |
+      | read    | 1 |
+      | create  | 1 |
+      | update  | 1 |
+      | delete  | 1 |
       | manage  | 0 |
 
   @api1 @contexts @contexts-sharing
-  Scenario: Setting permissions on a context share is forbidden
+  Scenario: Setting the manage permission on a context share is forbidden
     Given table "Table 1 via api v2" with emoji "👋" exists for user "participant1" as "t1" via v2
     And table "Table 2 via api v2" with emoji "📸" exists for user "participant1" as "t2" via v2
     And user "participant1" creates the Context "c1" with name "NoPermContext" with icon "tennis" and description "No permissions" and nodes:
@@ -395,6 +395,8 @@ Feature: APIv1
     Then the reported status is "200"
     When user "participant1" tries to set permission "manage" to 1
     Then the reported status is "403"
+    When user "participant1" tries to set permission "delete" to 0
+    Then the reported status is "200"
 
   @api1 @contexts @contexts-sharing
   Scenario: Share an inaccessible context

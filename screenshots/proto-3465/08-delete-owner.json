@@ -1,0 +1,30 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "id": 6,
+      "name": "Sales desk",
+      "iconName": "briefcase",
+      "description": "Leads and quotes",
+      "owner": "admin",
+      "ownerType": 0,
+      "sharing": [],
+      "nodes": [],
+      "pages": {
+        "6": {
+          "content": [],
+          "id": 6,
+          "page_type": "startpage",
+          "slug": "dashboard",
+          "title": null,
+          "icon": null,
+          "description": null
+        }
+      }
+    }
+  }
+}

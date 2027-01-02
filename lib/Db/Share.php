@@ -66,6 +66,14 @@ class Share extends EntitySuper implements JsonSerializable {
 	// virtual properties
 	protected ?string $receiverDisplayName = null;
 
+	/**
+	 * Who a row written through a table or view link is stored as: it says the row came
+	 * through a link, without the link's token, and cannot be a user id.
+	 */
+	public const ROW_AUTHOR_LINK = 'public:link';
+	/** Who a row submitted through a public form is stored as; see ROW_AUTHOR_LINK. */
+	public const ROW_AUTHOR_FORM = 'public:form';
+
 	protected const VIRTUAL_PROPERTIES = ['receiverDisplayName'];
 
 	public function __construct() {
@@ -78,6 +86,14 @@ class Share extends EntitySuper implements JsonSerializable {
 		$this->addType('permissionUpdate', 'boolean');
 		$this->addType('permissionDelete', 'boolean');
 		$this->addType('permissionManage', 'boolean');
+	}
+
+	/**
+	 * Whether the share gives a table or a view, the only nodes the public row and column
+	 * routes serve.
+	 */
+	public function isOfTableOrView(): bool {
+		return in_array($this->nodeType, ['table', 'view'], true);
 	}
 
 	/**

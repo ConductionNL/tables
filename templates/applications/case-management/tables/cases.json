@@ -1,0 +1,157 @@
+{
+    "slug": "cases",
+    "title": "Cases",
+    "emoji": "📁",
+    "description": "One row per case.",
+    "columns": [
+        {
+            "technicalName": "title",
+            "title": "Title",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": true,
+            "description": "",
+            "settings": {}
+        },
+        {
+            "technicalName": "case_type",
+            "title": "Case type",
+            "type": "relation",
+            "subtype": "",
+            "mandatory": false,
+            "description": "",
+            "settings": {},
+            "relation": {
+                "type": "table",
+                "target": {
+                    "table": "case-types"
+                },
+                "labelColumn": "name"
+            }
+        },
+        {
+            "technicalName": "handler",
+            "title": "Handler",
+            "type": "usergroup",
+            "subtype": "",
+            "mandatory": false,
+            "description": "",
+            "settings": {
+                "usergroupSelectUsers": true
+            }
+        },
+        {
+            "technicalName": "deadline",
+            "title": "Deadline",
+            "type": "datetime",
+            "subtype": "date",
+            "mandatory": false,
+            "description": "",
+            "settings": {}
+        },
+        {
+            "technicalName": "status",
+            "title": "Status",
+            "type": "selection",
+            "subtype": "",
+            "mandatory": false,
+            "description": "",
+            "settings": {
+                "selectionOptions": [
+                    {
+                        "id": 1,
+                        "label": "Open"
+                    },
+                    {
+                        "id": 2,
+                        "label": "In progress"
+                    },
+                    {
+                        "id": 3,
+                        "label": "Closed"
+                    }
+                ],
+                "selectionDefault": "1"
+            }
+        },
+        {
+            "technicalName": "documents",
+            "title": "Documents",
+            "type": "file",
+            "subtype": "",
+            "mandatory": false,
+            "description": "Files that belong to the case.",
+            "settings": {}
+        },
+        {
+            "technicalName": "parties",
+            "title": "Parties",
+            "type": "text",
+            "subtype": "contact",
+            "mandatory": false,
+            "description": "The people and organisations involved in the case.",
+            "settings": {}
+        },
+        {
+            "technicalName": "department",
+            "title": "Department",
+            "type": "usergroup",
+            "subtype": "",
+            "mandatory": false,
+            "description": "The department that handles the case.",
+            "settings": {
+                "usergroupSelectGroups": true
+            }
+        },
+        {
+            "technicalName": "description",
+            "title": "Description",
+            "type": "text",
+            "subtype": "long",
+            "mandatory": false,
+            "description": "What happened, in the words of whoever reported it.",
+            "settings": {}
+        },
+        {
+            "technicalName": "reporter_email",
+            "title": "Reporter's email",
+            "type": "text",
+            "subtype": "line",
+            "mandatory": false,
+            "description": "Where to reach the person who reported the case.",
+            "settings": {}
+        }
+    ],
+    "views": [
+        {
+            "technicalName": "my_department",
+            "title": "My department's cases",
+            "emoji": "🏢",
+            "description": "The cases of the departments you belong to.",
+            "columns": [
+                "title",
+                "case_type",
+                "handler",
+                "deadline",
+                "status",
+                "documents",
+                "department"
+            ],
+            "filter": [
+                [
+                    {
+                        "column": "department",
+                        "operator": "contains",
+                        "value": "@me"
+                    }
+                ]
+            ],
+            "sort": [
+                {
+                    "column": "deadline",
+                    "mode": "ASC"
+                }
+            ]
+        }
+    ]
+}

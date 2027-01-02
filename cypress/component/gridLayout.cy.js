@@ -13,6 +13,9 @@ import {
 	columnsForWidth,
 	gridToWidgets,
 	isBlank,
+	isFormPage,
+	isMissingSetting,
+	isSettingsPage,
 	nextFreeRow,
 	nodeTarget,
 	orderedNodeRelIds,
@@ -20,6 +23,7 @@ import {
 	sortedLayout,
 	targetTitle,
 	trimText,
+	widgetStyle,
 	widgetTarget,
 } from '../../src/modules/grid/gridLayout.js'
 
@@ -56,7 +60,7 @@ describe('grid layout', () => {
 		const grid = pageToGrid(page)
 
 		expect(grid.widgets.map(widget => widget.key)).to.deep.equal(['w11', 'w12', 'w13', 'w14'])
-		expect(grid.widgets[0]).to.deep.equal({ key: 'w11', id: 11, type: 'header', title: '', icon: null, description: '', settings: { heading: 'Hi', textAlign: 'center' }, nodeRelId: null, parentKey: null, parentTab: null })
+		expect(grid.widgets[0]).to.deep.equal({ key: 'w11', id: 11, type: 'header', title: '', icon: null, description: '', settings: { heading: 'Hi', textAlign: 'center' }, nodeRelId: null, parentKey: null, parentTab: null, groups: null, style: null })
 		expect(grid.widgets[1]).to.deep.include({ title: 'Tasks', icon: 'check', description: 'Open work', settings: {}, nodeRelId: 4 })
 		expect(grid.layout[2]).to.deep.equal({ widgetId: 'w13', gridX: 6, gridY: 2, gridWidth: 6, gridHeight: 5 })
 		expect(widgetTarget(grid.widgets[1], nodes)).to.deep.equal({ type: 'table', id: 40 })
@@ -115,10 +119,43 @@ describe('grid layout', () => {
 		const widgets = gridToWidgets(grid)
 
 		expect(widgets).to.have.length(5)
-		expect(widgets[0]).to.deep.equal({ id: 11, type: 'header', title: null, icon: null, description: null, gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { heading: 'Hi', textAlign: 'center' }, source: null })
+		expect(widgets[0]).to.deep.equal({ id: 11, type: 'header', title: null, icon: null, description: null, gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 2, settings: { heading: 'Hi', textAlign: 'center' }, source: null, style: null })
 		expect(widgets[1]).to.deep.include({ id: 12, title: 'Tasks', icon: 'check', description: 'Open work', source: { nodeRelId: 4 } })
 		expect(widgets[3]).to.deep.include({ id: 14, source: null })
-		expect(widgets[4]).to.deep.equal({ type: 'text', title: 'Notes', icon: 'star', description: 'Read me', gridX: 0, gridY: 12, gridWidth: 6, gridHeight: 2, settings: { text: 'A' }, source: null })
+		expect(widgets[4]).to.deep.equal({ type: 'text', title: 'Notes', icon: 'star', description: 'Read me', gridX: 0, gridY: 12, gridWidth: 6, gridHeight: 2, settings: { text: 'A' }, source: null, style: null })
+	})
+
+	it('reads and saves a widget style of theme colours, and none for other values', () => {
+		const grid = pageToGrid({ widgets: [
+			{ id: 21, type: 'text', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 2, settings: [], source: null, style: { background: 'warning', border: null } },
+			{ id: 22, type: 'text', gridX: 6, gridY: 0, gridWidth: 6, gridHeight: 2, settings: [], source: null, style: { background: '#ff0000', border: null } },
+		] })
+		grid.widgets[1].style = { background: null, border: 'primary' }
+
+		const widgets = gridToWidgets(grid)
+
+		expect(grid.widgets[0].style).to.deep.equal({ background: 'warning', border: null })
+		expect(widgets.map(widget => widget.style)).to.deep.equal([{ background: 'warning', border: null }, { background: null, border: 'primary' }])
+		expect(widgetStyle({ background: '#ff0000', border: 'red' })).to.equal(null)
+		expect(widgetStyle(undefined)).to.equal(null)
+	})
+
+	it('counts a required table as missing without columns or with a column without a title', () => {
+		const setting = { type: 'table', required: true }
+
+		expect(isMissingSetting(setting, null)).to.equal(true)
+		expect(isMissingSetting(setting, { headers: [], rows: [] })).to.equal(true)
+		expect(isMissingSetting(setting, { headers: ['Day', ' \u200B'], rows: [] })).to.equal(true)
+		expect(isMissingSetting(setting, { headers: ['Day'], rows: [] })).to.equal(false)
+	})
+
+	it('counts the stage column of a stages widget as missing until a column id is picked', () => {
+		const setting = { type: 'column', required: true }
+
+		for (const value of [null, undefined, '', 0, -1, '7', 2.5]) {
+			expect(isMissingSetting(setting, value), String(value)).to.equal(true)
+		}
+		expect(isMissingSetting(setting, 7)).to.equal(false)
 	})
 
 	it('keeps the table of a data widget when the widget types did not load', () => {
@@ -177,5 +214,10 @@ describe('grid layout', () => {
 
 		expect(updated[0]).to.equal(layout[0])
 		expect(updated[1]).to.deep.equal({ widgetId: 'w2', gridX: 0, gridY: 2, gridWidth: 12, gridHeight: 3 })
+	})
+
+	it('tells a settings page and a form page apart in both spellings of the page type', () => {
+		expect([isSettingsPage({ pageType: 'settings' }), isSettingsPage({ page_type: 'settings' }), isSettingsPage({ pageType: 'form' }), isSettingsPage(null)]).to.deep.equal([true, true, false, false])
+		expect([isFormPage({ pageType: 'form' }), isFormPage({ page_type: 'form' }), isFormPage({ page_type: 'grid' }), isFormPage(undefined)]).to.deep.equal([true, true, false, false])
 	})
 })

@@ -1,0 +1,291 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "format": "nextcloud-tables-application",
+      "formatVersion": 1,
+      "application": {
+        "slug": "permit-desk",
+        "name": "Permit desk",
+        "icon": "star",
+        "description": "Tracks permit requests and their applicants"
+      },
+      "tables": [
+        {
+          "slug": "applicants",
+          "title": "Applicants",
+          "emoji": null,
+          "description": "",
+          "columns": [
+            {
+              "technicalName": "name",
+              "title": "Name",
+              "type": "text",
+              "subtype": "line",
+              "mandatory": true,
+              "description": "",
+              "settings": {
+                "textMaxLength": 120,
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "email",
+              "title": "Email",
+              "type": "text",
+              "subtype": "line",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "website",
+              "title": "Website",
+              "type": "text",
+              "subtype": "link",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            }
+          ],
+          "views": []
+        },
+        {
+          "slug": "permit-requests",
+          "title": "Permit requests",
+          "emoji": null,
+          "description": "One request for a permit",
+          "columns": [
+            {
+              "technicalName": "subject",
+              "title": "Subject",
+              "type": "text",
+              "subtype": "line",
+              "mandatory": true,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "status",
+              "title": "Status",
+              "type": "selection",
+              "subtype": "",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "selectionOptions": [
+                  {
+                    "id": 1,
+                    "label": "new",
+                    "uuid": "01a2c273-6bd6-7192-a8f0-bdeb66fd9c6e"
+                  },
+                  {
+                    "id": 2,
+                    "label": "in review",
+                    "uuid": "01a2c273-6bd6-7192-a8f0-bdeb67a3a3e7"
+                  },
+                  {
+                    "id": 3,
+                    "label": "granted",
+                    "uuid": "01a2c273-6bd6-7192-a8f0-bdeb68541fca"
+                  },
+                  {
+                    "id": 4,
+                    "label": "refused",
+                    "uuid": "01a2c273-6bd6-7192-a8f0-bdeb68a1b4e2"
+                  }
+                ],
+                "selectionDefault": "null"
+              }
+            },
+            {
+              "technicalName": "fee",
+              "title": "Fee",
+              "type": "number",
+              "subtype": "",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "numberDecimals": 0
+              }
+            },
+            {
+              "technicalName": "pages",
+              "title": "Pages",
+              "type": "number",
+              "subtype": "",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "numberDecimals": 0
+              }
+            },
+            {
+              "technicalName": "urgent",
+              "title": "Urgent",
+              "type": "selection",
+              "subtype": "check",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "selectionDefault": "null"
+              }
+            },
+            {
+              "technicalName": "submitted",
+              "title": "Submitted",
+              "type": "datetime",
+              "subtype": "",
+              "mandatory": false,
+              "description": "",
+              "settings": {}
+            },
+            {
+              "technicalName": "decisiondate",
+              "title": "Decision date",
+              "type": "datetime",
+              "subtype": "date",
+              "mandatory": false,
+              "description": "",
+              "settings": {}
+            },
+            {
+              "technicalName": "notes",
+              "title": "Notes",
+              "type": "text",
+              "subtype": "rich",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "textUnique": false
+              }
+            },
+            {
+              "technicalName": "channels",
+              "title": "Channels",
+              "type": "selection",
+              "subtype": "multi",
+              "mandatory": false,
+              "description": "",
+              "settings": {
+                "selectionOptions": [
+                  {
+                    "id": 1,
+                    "label": "mail",
+                    "uuid": "01a2c273-6be5-7fb7-b671-1258bd158193"
+                  },
+                  {
+                    "id": 2,
+                    "label": "portal",
+                    "uuid": "01a2c273-6be5-7fb7-b671-1258bdbb8686"
+                  },
+                  {
+                    "id": 3,
+                    "label": "desk",
+                    "uuid": "01a2c273-6be5-7fb7-b671-1258be1d7203"
+                  }
+                ],
+                "selectionDefault": "null"
+              }
+            },
+            {
+              "technicalName": "applicant",
+              "title": "Applicant",
+              "type": "relation",
+              "subtype": "",
+              "mandatory": true,
+              "description": "",
+              "settings": {},
+              "relation": {
+                "type": "table",
+                "target": {
+                  "table": "applicants"
+                },
+                "labelColumn": "name"
+              }
+            }
+          ],
+          "views": []
+        }
+      ],
+      "dependencies": [],
+      "nodes": [
+        {
+          "type": "table",
+          "table": "applicants",
+          "permissions": 1
+        },
+        {
+          "type": "table",
+          "table": "permit-requests",
+          "permissions": 1
+        }
+      ],
+      "pages": [
+        {
+          "slug": "dashboard",
+          "type": "startpage",
+          "title": null,
+          "icon": null,
+          "description": null,
+          "widgets": [
+            {
+              "type": "tables",
+              "title": null,
+              "icon": null,
+              "description": null,
+              "layout": {
+                "x": 0,
+                "y": 0,
+                "width": 12,
+                "height": 8
+              },
+              "settings": {},
+              "source": null
+            }
+          ]
+        }
+      ],
+      "menu": [
+        {
+          "parent": null,
+          "title": null,
+          "icon": null,
+          "description": null,
+          "target": {
+            "page": "dashboard"
+          }
+        },
+        {
+          "parent": null,
+          "title": null,
+          "icon": null,
+          "description": null,
+          "target": {
+            "table": "permit-requests"
+          }
+        },
+        {
+          "parent": null,
+          "title": null,
+          "icon": null,
+          "description": null,
+          "target": {
+            "table": "applicants"
+          }
+        }
+      ],
+      "links": []
+    }
+  }
+}

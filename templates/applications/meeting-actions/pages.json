@@ -1,0 +1,129 @@
+{
+    "pages": [
+        {
+            "slug": "dashboard",
+            "type": "startpage",
+            "title": "Home",
+            "icon": "home",
+            "description": null,
+            "widgets": [
+                {
+                    "type": "header",
+                    "title": null,
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 2
+                    },
+                    "settings": {
+                        "heading": "Meeting actions",
+                        "subheading": "The meetings held and the actions agreed in them, with who does what and by when."
+                    },
+                    "source": null
+                },
+                {
+                    "type": "stat",
+                    "title": "Meetings",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "count",
+                        "field": ""
+                    },
+                    "source": {
+                        "table": "meetings"
+                    }
+                },
+                {
+                    "type": "stat",
+                    "title": "Actions",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 3,
+                        "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "count",
+                        "field": ""
+                    },
+                    "source": {
+                        "table": "actions"
+                    }
+                },
+                {
+                    "type": "data",
+                    "title": "Actions",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 7
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "actions"
+                    }
+                },
+                {
+                    "type": "data",
+                    "title": "Meetings",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 11,
+                        "width": 12,
+                        "height": 5
+                    },
+                    "settings": {},
+                    "source": {
+                        "table": "meetings"
+                    }
+                }
+            ]
+        }
+    ],
+    "menu": [
+        {
+            "parent": null,
+            "title": "Home",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "dashboard"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "meetings"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "actions"
+            }
+        }
+    ]
+}

@@ -1,7 +1,8 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+
 import { h } from 'vue'
 import { subscribe, unsubscribe } from '@nextcloud/event-bus'
 import GridCanvas from '../../src/modules/grid/GridCanvas.vue'
@@ -9,6 +10,7 @@ import GridWidget from '../../src/modules/grid/GridWidget.vue'
 import DataWidget from '../../src/modules/grid/widgets/DataWidget.vue'
 import TableWrapper from '../../src/modules/main/sections/TableWrapper.vue'
 import { useTablesStore } from '../../src/store/store.js'
+import { useDataStore } from '../../src/store/data.js'
 
 const nodes = {
 	4: { id: 4, node_type: 0, node_id: 40, permissions: 1 },
@@ -25,16 +27,23 @@ const rows = [{ id: 7, tableId: 40, createdBy: 'admin', createdAt: '2026-01-01 1
  * and puts both in the store, so the widget renders its table.
  */
 function stubData() {
-	cy.intercept('GET', '**/apps/tables/api/1/tables/40/columns', columns).as('tableColumns')
+	cy.intercept('GET', '**/apps/tables/api/2/columns/table/40*', { ocs: { data: columns } }).as('tableColumns')
 	cy.intercept('GET', '**/apps/tables/row/table/40', rows).as('tableRows')
 	cy.intercept('GET', '**/apps/tables/api/1/tables/40/relations', {})
-	cy.intercept('GET', '**/apps/tables/api/1/views/50/columns', columns).as('viewColumns')
+	cy.intercept('GET', '**/apps/tables/api/2/columns/view/50*', { ocs: { data: columns } }).as('viewColumns')
 	cy.intercept('GET', '**/apps/tables/row/view/50', rows).as('viewRows')
 	cy.intercept('GET', '**/apps/tables/api/1/views/50/relations', {})
+	// The widget reads its rows one page at a time through the api/2 rows listing
+	cy.intercept('GET', '**/apps/tables/api/2/tables/40/rows*', { ocs: { data: { results: rows, total: rows.length, page: 1, pages: 1, limit: 25 } } }).as('tablePage')
+	cy.intercept('GET', '**/apps/tables/api/2/views/50/rows*', { ocs: { data: { results: rows, total: rows.length, page: 1, pages: 1, limit: 25 } } }).as('viewPage')
 	cy.then(() => {
 		const store = useTablesStore()
 		store.tables = [{ ...table }]
 		store.views = [{ ...view }]
+		// The shared store would answer a page cached by an earlier case
+		const dataStore = useDataStore()
+		dataStore.rowPages = {}
+		dataStore.rowItems = {}
 	})
 }
 
@@ -95,15 +104,44 @@ describe('GridWidget', () => {
 		cy.get('.header-widget').should('contain.text', 'Projects').and('contain.text', 'This quarter').and('have.css', 'text-align', 'end')
 	})
 
+	it('lets a user hide a widget from their own view outside edit mode', () => {
+		const widget = { key: 'w1', id: 1, type: 'header', title: 'Welcome', icon: null, description: '', settings: { heading: 'Projects' }, nodeRelId: null }
+		cy.mount(GridWidget, { props: { widget, nodes, editable: false, hideable: true } }).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
+
+		cy.get('[data-cy="gridWidget"] button[aria-label="Actions for Welcome"]').click()
+		cy.get('[data-cy="gridWidgetHide"]').should('contain.text', 'Hide for me').click()
+		cy.get('@wrapper').should(wrapper => expect(wrapper.emitted('hide')[0][0].key).to.equal('w1'))
+		cy.contains('Remove widget').should('not.exist')
+	})
+
+	it('offers the layout steps to a user outside edit mode', () => {
+		const widget = { key: 'w1', id: 1, type: 'header', title: 'Welcome', icon: null, description: '', settings: { heading: 'Projects' }, nodeRelId: null }
+		const layoutItem = { widgetId: 'w1', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 1 }
+		cy.mount(GridWidget, { props: { widget, nodes, editable: false, hideable: true, layoutItem } }).then(({ wrapper }) => cy.wrap(wrapper).as('wrapper'))
+
+		cy.get('[data-cy="gridWidget"] button[aria-label="Actions for Welcome"]').click()
+		cy.get('[data-cy="widgetMoveDown"]').click()
+		cy.get('@wrapper').should(wrapper => expect(wrapper.emitted('move')[0][1]).to.deep.equal({ gridY: 1 }))
+	})
+
 	it('shows no heading for a widget without a title, also in edit mode, where its menu floats', () => {
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First\n\nSecond' }, nodeRelId: null }, false)
 
 		cy.get('[data-cy="gridWidget"] h2').should('not.exist')
-		cy.get('.text-widget__paragraph').should('have.length', 2)
+		cy.get('.text-widget__text p').should('have.length', 2)
 
 		mountWidget({ key: 'w2', id: 2, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null }, true)
 		cy.get('[data-cy="gridWidget"] h2').should('not.exist')
 		cy.get('.grid-widget__header--floating button[aria-label="Actions for text"]').should('be.visible')
+	})
+
+	it('draws a widget style as theme colour classes and ignores free colours', () => {
+		mountWidget({ key: 'w3', id: 3, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null, style: { background: 'success', border: 'primary' } }, false)
+		cy.get('[data-cy="gridWidget"]').should('have.class', 'grid-widget--background-success').and('have.class', 'grid-widget--border-primary')
+		cy.get('[data-cy="gridWidget"]').should('not.have.css', 'background-color', 'rgba(0, 0, 0, 0)')
+
+		mountWidget({ key: 'w4', id: 4, type: 'text', title: '', settings: { text: 'First' }, nodeRelId: null, style: { background: 'red; position: fixed', border: null } }, false)
+		cy.get('[data-cy="gridWidget"]').invoke('attr', 'class').should('not.contain', 'grid-widget--background')
 	})
 
 	it('is a region labelled by its heading only when it has a title', () => {
@@ -137,7 +175,7 @@ describe('GridWidget', () => {
 		cy.get('@wrapper').then(wrapper => wrapper.setProps({ editable: false }))
 		cy.get('[data-cy="gridWidget"] table').should('contain.text', 'Write the plan')
 		cy.get('@tableColumns.all').should('have.length', 1)
-		cy.get('@tableRows.all').should('have.length', 1)
+		cy.get('@tablePage.all').should('have.length', 1)
 	})
 
 	it('starts a view in its saved sorting, reloads it when the view changes and starts over on another target', () => {
@@ -153,7 +191,7 @@ describe('GridWidget', () => {
 			const store = useTablesStore()
 			store.views = store.views.map(item => item.id === 50 ? { ...item, filter: [[{ columnId: 1, operator: 'contains', value: 'plan' }]] } : item)
 		})
-		cy.get('@viewRows.all').should('have.length', 2)
+		cy.get('@viewPage.all').should('have.length', 2)
 		cy.get('@viewColumns.all').should('have.length', 2)
 
 		cy.get('@wrapper').then(wrapper => wrapper.setProps({ widget: { ...wrapper.props('widget'), nodeRelId: 4 } }))

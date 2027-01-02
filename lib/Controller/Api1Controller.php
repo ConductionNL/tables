@@ -20,6 +20,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
 use OCA\Tables\Model\ViewUpdateInput;
 use OCA\Tables\ResponseDefinitions;
@@ -53,11 +54,13 @@ use ValueError;
  * @psalm-import-type TablesShare from ResponseDefinitions
  * @psalm-import-type TablesColumn from ResponseDefinitions
  * @psalm-import-type TablesRow from ResponseDefinitions
+ * @psalm-import-type TablesRowLock from ResponseDefinitions
  * @psalm-import-type TablesImportState from ResponseDefinitions
  * @psalm-import-type TablesContextNavigation from ResponseDefinitions
  */
 class Api1Controller extends ApiController {
 	use Errors;
+	use RowLockedResponse;
 
 	public function __construct(
 		IRequest $request,
@@ -559,20 +562,23 @@ class Api1Controller extends ApiController {
 	/**
 	 * Create a new share
 	 *
+	 * A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.
+	 *
 	 * @param int $nodeId Node ID
 	 * @param 'table'|'view'|'context' $nodeType Node type
 	 * @param string $receiver Receiver ID
 	 * @param 'user'|'group'|'circle'|'remote' $receiverType Receiver type
-	 * @param bool $permissionRead Permission if receiver can read data
-	 * @param bool $permissionCreate Permission if receiver can create data
-	 * @param bool $permissionUpdate Permission if receiver can update data
-	 * @param bool $permissionDelete Permission if receiver can delete data
-	 * @param bool $permissionManage Permission if receiver can manage node
+	 * @param bool|null $permissionRead Permission if receiver can read data
+	 * @param bool|null $permissionCreate Permission if receiver can create data
+	 * @param bool|null $permissionUpdate Permission if receiver can update data
+	 * @param bool|null $permissionDelete Permission if receiver can delete data
+	 * @param bool|null $permissionManage Permission if receiver can manage node, refused for a context share
 	 * @param int $displayMode context shares only, whether it should appear in nav bar. 0: no, 1: recipients, 2: all (default). Cf. Application::NAV_ENTRY_MODE_*.
 	 * @psalm-param int<0, 2> $displayMode
-	 * @return DataResponse<Http::STATUS_OK, TablesShare, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesShare, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: Share returned
+	 * 400: The receiver does not exist
 	 * 403: No permissions
 	 * 404: Not found
 	 */
@@ -586,11 +592,11 @@ class Api1Controller extends ApiController {
 		string $nodeType,
 		string $receiver,
 		string $receiverType,
-		bool $permissionRead = false,
-		bool $permissionCreate = false,
-		bool $permissionUpdate = false,
-		bool $permissionDelete = false,
-		bool $permissionManage = false,
+		?bool $permissionRead = null,
+		?bool $permissionCreate = null,
+		?bool $permissionUpdate = null,
+		?bool $permissionDelete = null,
+		?bool $permissionManage = null,
 		int $displayMode = 2,
 	): DataResponse {
 		try {
@@ -612,6 +618,10 @@ class Api1Controller extends ApiController {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
 			return new DataResponse($message, Http::STATUS_FORBIDDEN);
+		} catch (BadRequestError $e) {
+			$this->logger->info('A bad request error occurred: ' . $e->getMessage(), ['exception' => $e]);
+			$message = ['message' => $e->getMessage()];
+			return new DataResponse($message, Http::STATUS_BAD_REQUEST);
 		} catch (InternalError $e) {
 			$this->logger->error('An internal error or exception occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -657,6 +667,8 @@ class Api1Controller extends ApiController {
 
 	/**
 	 * Update a share permission
+	 *
+	 * On a context share the four data permissions can be changed, and giving manage is refused with 403.
 	 *
 	 * @param int $shareId Share ID
 	 * @param 'read'|'create'|'update'|'delete'|'manage' $permissionType Permission type that should be changed
@@ -899,7 +911,7 @@ class Api1Controller extends ApiController {
 	 * @param int|null $tableId Table ID
 	 * @param int|null $viewId View ID
 	 * @param string $title Title
-	 * @param 'text'|'number'|'datetime'|'select'|'usergroup'|'relation'|'tag' $type Column main type
+	 * @param 'text'|'number'|'datetime'|'select'|'usergroup'|'relation'|'tag'|'file' $type Column main type
 	 * @param string|null $technicalName Technical name of the column
 	 * @param string|null $subtype Column sub type
 	 * @param bool $mandatory Is the column mandatory
@@ -1451,12 +1463,13 @@ class Api1Controller extends ApiController {
 	 * @param int|null $viewId View ID
 	 * @param string|array<string, mixed> $data Data as key - value store
 	 *
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Updated row returned
 	 * 400: Validation error
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1481,6 +1494,8 @@ class Api1Controller extends ApiController {
 
 		try {
 			return new DataResponse($this->rowService->updateSet($rowId, $viewId, $dataNew, $this->userId, null)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (BadRequestError $e) {
 			$this->logger->warning('An bad request was encountered: ' . $e->getMessage(), ['exception' => $e]);
 			return new DataResponse(['message' => $e->translatedMessage ?: $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -1504,11 +1519,12 @@ class Api1Controller extends ApiController {
 	 *
 	 * @param int $rowId Row ID
 	 *
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Deleted row returned
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1517,6 +1533,8 @@ class Api1Controller extends ApiController {
 	public function deleteRow(int $rowId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, null, $this->userId)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1537,11 +1555,12 @@ class Api1Controller extends ApiController {
 	 *
 	 * @param int $rowId Row ID
 	 * @param int $viewId View ID
-	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
 	 *
 	 * 200: Deleted row returned
 	 * 403: No permissions
 	 * 404: Not found
+	 * 423: The row is locked by another user, who is named in lock
 	 */
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
@@ -1550,6 +1569,8 @@ class Api1Controller extends ApiController {
 	public function deleteRowByView(int $rowId, int $viewId): DataResponse {
 		try {
 			return new DataResponse($this->rowService->delete($rowId, $viewId, $this->userId)->jsonSerialize());
+		} catch (RowLockedError $e) {
+			return $this->rowLockedResponse($e, $this->l10N);
 		} catch (PermissionError $e) {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1650,9 +1671,10 @@ class Api1Controller extends ApiController {
 	 * @param bool $permissionUpdate Permission if receiver can update data
 	 * @param bool $permissionDelete Permission if receiver can delete data
 	 * @param bool $permissionManage Permission if receiver can manage table
-	 * @return DataResponse<Http::STATUS_OK, TablesShare, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesShare, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND, array{message: string}, array{}>
 	 *
 	 * 200: View deleted
+	 * 400: The receiver does not exist
 	 * 403: No permissions
 	 * 404: Not found
 	 */
@@ -1681,6 +1703,10 @@ class Api1Controller extends ApiController {
 			$this->logger->warning('A permission error occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
 			return new DataResponse($message, Http::STATUS_FORBIDDEN);
+		} catch (BadRequestError $e) {
+			$this->logger->info('A bad request error occurred: ' . $e->getMessage(), ['exception' => $e]);
+			$message = ['message' => $e->getMessage()];
+			return new DataResponse($message, Http::STATUS_BAD_REQUEST);
 		} catch (InternalError $e) {
 			$this->logger->error('An internal error or exception occurred: ' . $e->getMessage(), ['exception' => $e]);
 			$message = ['message' => $e->getMessage()];
@@ -1697,7 +1723,7 @@ class Api1Controller extends ApiController {
 	 *
 	 * @param int $tableId Table ID
 	 * @param string $title Title
-	 * @param 'text'|'number'|'datetime'|'select'|'usergroup'|'relation'|'tag' $type Column main type
+	 * @param 'text'|'number'|'datetime'|'select'|'usergroup'|'relation'|'tag'|'file' $type Column main type
 	 * @param string|null $technicalName Technical name of the column
 	 * @param string|null $subtype Column sub type
 	 * @param bool $mandatory Is the column mandatory

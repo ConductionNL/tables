@@ -49,6 +49,22 @@ class RowSleeveMapperTest extends DatabaseTestCase {
 		$this->assertSame($first->getId(), $this->mapper->findByUuid($first->getUuid())->getId());
 	}
 
+	public function testFindByUuidsAnswersTheRowsThatExistAcrossMoreUuidsThanOneQueryTakes(): void {
+		$first = $this->mapper->insert($this->sleeve());
+		$second = $this->mapper->insert($this->sleeve(2));
+		$absent = array_map(static fn (int $i): string => sprintf('01890a5d-ac96-774b-bcce-%012d', $i), range(1, 1200));
+
+		$found = $this->mapper->findByUuids([...$absent, $first->getUuid(), $second->getUuid()]);
+
+		$this->assertSame([$first->getUuid() => $first->getId(), $second->getUuid() => $second->getId()], array_map(static fn (RowSleeve $sleeve): int => $sleeve->getId(), $found));
+	}
+
+	public function testImportTakesAUuidTheCallerFoundFreeWithoutLookingItUp(): void {
+		$uuid = '019f90c5-8576-7f0b-9b14-9bf49b2826d0';
+		$imported = $this->mapper->insertImported($this->sleeve(), $uuid, true);
+		$this->assertSame($uuid, $this->mapper->find($imported->getId())->getUuid());
+	}
+
 	public function testExplicitLegacyIdAlsoGetsUuid(): void {
 		$sleeve = $this->sleeve();
 		$sleeve->setId(900001);
@@ -65,6 +81,25 @@ class RowSleeveMapperTest extends DatabaseTestCase {
 		$this->assertNotSame($uuid, $second->getUuid());
 		$this->assertSame($uuid, $this->mapper->find($first->getId())->getUuid());
 		$this->assertSame($second->getUuid(), $this->mapper->find($second->getId())->getUuid());
+	}
+
+	public function testImportKeepsAVersion4UuidAndANewRowStillGetsVersion7(): void {
+		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+		$imported = $this->mapper->insertImported($this->sleeve(), strtoupper($uuid));
+		$this->assertSame($uuid, $this->mapper->find($imported->getId())->getUuid());
+
+		$created = $this->mapper->insert($this->sleeve(2));
+		$this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D', (string)$this->mapper->find($created->getId())->getUuid());
+	}
+
+	public function testAnUppercaseArchivedUuidOfAnExistingRowGetsANewUuid(): void {
+		$uuid = '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4';
+		$first = $this->mapper->insertImported($this->sleeve(), $uuid);
+
+		$second = $this->mapper->insertImported($this->sleeve(2), strtoupper($uuid));
+
+		$this->assertNotSame($uuid, $second->getUuid());
+		$this->assertSame($uuid, $this->mapper->find($first->getId())->getUuid());
 	}
 
 	public function testImportWithoutArchivedIdentityGetsNewUuid(): void {

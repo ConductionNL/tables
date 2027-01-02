@@ -57,21 +57,22 @@ export default {
 	computed: {
 		localValue: {
 			get() {
-				if (this.value !== null) {
-					return this.value
-				} else {
-					if (this.column.numberDefault !== undefined) {
-						this.$emit('update:value', this.column.numberDefault)
-						return this.column.numberDefault
-					} else {
-						return null
-					}
-				}
+				return this.value ?? this.column?.numberDefault ?? null
 			},
 			set(v) { this.$emit('update:value', v) },
 		},
 		getStars() {
 			return '★'.repeat(this.localValue) + '☆'.repeat(5 - this.localValue)
+		},
+	},
+	watch: {
+		value: {
+			immediate: true,
+			handler(value) {
+				if ((value === null || value === undefined) && this.column?.numberDefault !== undefined && this.column?.numberDefault !== null) {
+					this.$emit('update:value', this.column.numberDefault)
+				}
+			},
 		},
 	},
 	methods: {

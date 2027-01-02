@@ -20,6 +20,7 @@ use OCA\Tables\Db\RowSleeveMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\ResponseDefinitions;
 use OCP\DB\Exception;
+use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -51,6 +52,9 @@ class RowObjectSerializer {
 		private readonly RowSleeveMapper $rowSleeveMapper,
 		private readonly RowCellUsergroupMapper $usergroupMapper,
 		private readonly LoggerInterface $logger,
+		private readonly ContactService $contacts,
+		private readonly CalendarItemService $calendarItems,
+		private readonly IUserSession $userSession,
 	) {
 	}
 
@@ -155,6 +159,8 @@ class RowObjectSerializer {
 		return match (true) {
 			self::isDatetimeColumn($column) => $this->plainDatetime((string)$value) ?? $value,
 			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK => $this->link($value),
+			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CONTACT => $this->contacts->find($this->userSession->getUser()?->getUID() ?? '', (string)$value),
+			$column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_CALENDAR => $this->calendarItems->find($this->userSession->getUser()?->getUID() ?? '', (string)$value),
 			$column->getType() === Column::TYPE_RELATION => $this->relation((int)$value, $relationTargets),
 			$column->getType() === Column::TYPE_TAG => RowCellTag::idsOf($value) ?? [],
 			$column->getType() === Column::TYPE_SELECTION && ($column->getSubtype() ?? '') === '' => $this->selection($value),

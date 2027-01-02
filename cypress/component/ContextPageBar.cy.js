@@ -34,6 +34,16 @@ describe('ContextPageBar', () => {
 		cy.get('[role="tab"]').eq(0).should('have.attr', 'id', pageTabId(3))
 	})
 
+	it('leaves a detail page out of the tabs until a row has opened it', () => {
+		const withDetail = { ...context, pages: { ...context.pages, 7: { id: 7, page_type: 'detail', title: 'Case', icon: null } } }
+		mountBar({ context: withDetail })
+		cy.get('[role="tab"]').should('have.length', 3).and('not.contain.text', 'Case')
+
+		mountBar({ context: withDetail, selectedPageId: 7 })
+		cy.get('[role="tab"]').should('have.length', 4)
+		cy.get('[role="tab"][aria-selected="true"]').should('contain.text', 'Case')
+	})
+
 	it('has one tab stop and moves between tabs with the arrow keys, Home and End', () => {
 		mountBar({ selectedPageId: 5 })
 

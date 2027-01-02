@@ -11,15 +11,19 @@ namespace OCA\Tables\Controller;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Db\Share;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\NodeService;
+use OCA\Tables\Service\PublicFormService;
 use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\ValueObject\ShareToken;
 use OCA\Tables\Share\SharePageShareDataDecorator;
 use OCA\Text\Event\LoadEditor;
 use OCP\AppFramework\AuthPublicShareController;
+use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -48,6 +52,7 @@ class PublicSharePageController extends AuthPublicShareController {
 		private readonly IInitialState $initialState,
 		private readonly IEventDispatcher $eventDispatcher,
 		private readonly AuditLogServiceInterface $auditLogService,
+		private readonly PublicFormService $publicFormService,
 		private readonly FormatService $formatService,
 	) {
 		parent::__construct($appName, $request, $session, $urlGenerator);
@@ -76,6 +81,10 @@ class PublicSharePageController extends AuthPublicShareController {
 	#[AnonRateLimit(limit: 10, period: 10)]
 	public function showShare(): TemplateResponse {
 
+		if ($this->share->getNodeType() === PublicFormService::SHARE_NODE_TYPE) {
+			return $this->showForm();
+		}
+
 		$this->loadStyles();
 		Util::addScript(Application::APP_ID, 'tables-main');
 
@@ -95,6 +104,27 @@ class PublicSharePageController extends AuthPublicShareController {
 		if (class_exists(LoadEditor::class)) {
 			$this->eventDispatcher->dispatchTyped(new LoadEditor());
 		}
+
+		return new TemplateResponse(Application::APP_ID, 'main', [], TemplateResponse::RENDER_AS_PUBLIC);
+	}
+
+	/**
+	 * The public page of a shared form: the form and its columns, no rows.
+	 */
+	private function showForm(): TemplateResponse {
+		try {
+			$publicForm = $this->publicFormService->publicForm($this->share);
+		} catch (NotFoundError|PermissionError|BadRequestError) {
+			$response = new TemplateResponse('core', '404', [], TemplateResponse::RENDER_AS_GUEST);
+			$response->setStatus(Http::STATUS_NOT_FOUND);
+			return $response;
+		}
+
+		$this->loadStyles();
+		Util::addScript(Application::APP_ID, 'tables-main');
+		$this->initialState->provideInitialState('shareToken', (string)$this->shareToken);
+		$this->initialState->provideInitialState('nodeType', PublicFormService::SHARE_NODE_TYPE);
+		$this->initialState->provideInitialState('publicForm', $publicForm);
 
 		return new TemplateResponse(Application::APP_ID, 'main', [], TemplateResponse::RENDER_AS_PUBLIC);
 	}

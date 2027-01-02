@@ -8,6 +8,7 @@ import { ColumnTypes } from './../mixins/columnHandler.js'
 import TableCellHtml from './TableCellHtml.vue'
 import TableCellProgress from './TableCellProgress.vue'
 import TableCellLink from './TableCellLink.vue'
+import TableCellContact from './TableCellContact.vue'
 import TableCellNumber from './TableCellNumber.vue'
 import TableCellStars from './TableCellStars.vue'
 import TableCellYesNo from './TableCellYesNo.vue'
@@ -19,10 +20,15 @@ import TableCellRelation from './TableCellRelation.vue'
 import TableCellTextRich from './TableCellEditor.vue'
 import TableCellUsergroup from './TableCellUsergroup.vue'
 import TableCellTag from './TableCellTag.vue'
+import TableCellJson from './TableCellJson.vue'
+import TableCellCalendarItem from './TableCellCalendarItem.vue'
+import TableCellFile from './TableCellFile.vue'
 
 const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.TextLine]: TableCellTextLine,
 	[ColumnTypes.TextLink]: TableCellLink,
+	[ColumnTypes.TextContact]: TableCellContact,
+	[ColumnTypes.TextCalendar]: TableCellCalendarItem,
 	[ColumnTypes.TextRich]: TableCellTextRich,
 	[ColumnTypes.Number]: TableCellNumber,
 	[ColumnTypes.NumberStars]: TableCellStars,
@@ -36,6 +42,8 @@ const COMPONENT_BY_COLUMN_TYPE = {
 	[ColumnTypes.Usergroup]: TableCellUsergroup,
 	[ColumnTypes.Relation]: TableCellRelation,
 	[ColumnTypes.Tag]: TableCellTag,
+	[ColumnTypes.Json]: TableCellJson,
+	[ColumnTypes.File]: TableCellFile,
 }
 
 export function getTableCellComponent(column) {

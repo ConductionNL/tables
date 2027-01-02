@@ -32,7 +32,7 @@
 
 					<!-- type specific parameter -------------------------------- -->
 
-					<div v-if="column.type === 'text' && column.subtype !== 'link'" class="row no-padding-on-mobile space-L">
+					<div v-if="column.type === 'text' && !['link', 'contact', 'calendar'].includes(column.subtype)" class="row no-padding-on-mobile space-L">
 						<div class="col-4 typeSelections space-B space-T space-L">
 							<NcCheckboxRadioSwitch v-model="column.subtype" value="line" name="textTypeSelection" type="radio">
 								{{ t('tables', 'Text line') }}
@@ -111,6 +111,8 @@ import NumberStarsForm from '../../shared/components/ncTable/partials/columnType
 import NumberProgressForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/NumberProgressForm.vue'
 import TextLineForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLineForm.vue'
 import TextLinkForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLinkForm.vue'
+import TextContactForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextContactForm.vue'
+import TextCalendarForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextCalendarForm.vue'
 import TextLongForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLongForm.vue'
 import SelectionCheckForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/SelectionCheckForm.vue'
 import MainForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/MainForm.vue'
@@ -128,6 +130,8 @@ import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandle
 import UsergroupForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/UsergroupForm.vue'
 import RelationForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/RelationForm.vue'
 import TagForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TagForm.vue'
+import JsonForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/JsonForm.vue'
+import FileForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/FileForm.vue'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
 import { mapActions } from 'pinia'
@@ -146,6 +150,8 @@ export default {
 		NumberForm,
 		TextLineForm,
 		TextLinkForm,
+		TextContactForm,
+		TextCalendarForm,
 		TextLongForm,
 		TextRichForm,
 		MainForm,
@@ -161,6 +167,8 @@ export default {
 		UsergroupForm,
 		RelationForm,
 		TagForm,
+		JsonForm,
+		FileForm,
 	},
 	props: {
 		showModal: {
@@ -228,6 +236,8 @@ export default {
 			typeOptions: [
 				{ id: 'text', label: t('tables', 'Text') },
 				{ id: 'text-link', label: t('tables', 'Link') },
+				{ id: 'text-contact', label: t('tables', 'Contact') },
+				{ id: 'text-calendar', label: t('tables', 'Calendar item') },
 
 				{ id: 'number', label: t('tables', 'Number') },
 				{ id: 'number-stars', label: t('tables', 'Stars rating') },
@@ -239,6 +249,8 @@ export default {
 				{ id: 'usergroup', label: t('tables', 'Users and groups') },
 				{ id: 'relation', label: t('tables', 'Relation') },
 				{ id: 'tag', label: t('tables', 'Tags') },
+				{ id: 'json', label: t('tables', 'JSON') },
+				{ id: 'file', label: t('tables', 'File') },
 			],
 		}
 	},
@@ -334,6 +346,8 @@ export default {
 				this.titleMissingError = false
 				showInfo(t('tables', 'You need to select a type for the new column.'))
 				this.typeMissingError = true
+			} else if (this.combinedType === ColumnTypes.TextCalendar && this.column.customSettings?.calendarKinds?.length === 0) {
+				showError(t('tables', 'Cannot create new column. Select at least one kind of calendar item.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.relationType) {
 				showInfo(t('tables', 'Please select a relation type.'))
 			} else if (this.column.type === ColumnTypes.Relation && !this.column.customSettings?.targetId) {
@@ -387,6 +401,8 @@ export default {
 				data.textMaxLength = this.column.textMaxLength
 			} else if (this.combinedType === ColumnTypes.TextRich) {
 				data.textDefault = this.column.textDefault
+			} else if (this.combinedType === ColumnTypes.TextCalendar) {
+				data.customSettings.calendarKinds = this.column.customSettings?.calendarKinds ?? ['event', 'task']
 			} else if (this.combinedType === ColumnTypes.TextLink) {
 				data.textAllowedPattern = this.column.textAllowedPattern
 				data.customSettings.showPreview = !!this.column.customSettings?.showPreview
@@ -416,6 +432,8 @@ export default {
 					data.numberPrefix = this.column.numberPrefix
 					data.numberSuffix = this.column.numberSuffix
 				}
+			} else if (this.column.type === ColumnTypes.File) {
+				data.customSettings.acceptedMimeTypes = this.column.customSettings?.acceptedMimeTypes ?? []
 			} else if (this.column.type === ColumnTypes.Relation) {
 				data.customSettings.relationType = this.column.customSettings.relationType
 				data.customSettings.targetId = this.column.customSettings.targetId

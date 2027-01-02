@@ -17,6 +17,7 @@ use OCA\Tables\Formats\FormatRuleEvaluator;
 use OCA\Tables\Service\FormatService;
 use OCA\Tables\Service\FormatValueValidator;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -67,13 +68,24 @@ class FormatValueValidatorCheckTest extends TestCase {
 		return ['null' => [null], 'empty string' => ['']];
 	}
 
-	/**
-	 * @dataProvider emptyValuesProvider
-	 */
+	#[DataProvider('emptyValuesProvider')]
 	public function testDoesNotCheckAnEmptyValue(mixed $value): void {
 		$this->validator->validate($this->column(Column::TYPE_TEXT, 'email', '^x$'), $value);
 
 		$this->addToAssertionCount(1);
+	}
+
+	public function testChecksAJsonValueAgainstTheSchemaOfItsColumn(): void {
+		$column = new Column();
+		$column->setTitle('Config');
+		$column->setType(Column::TYPE_JSON);
+		$column->setCustomSettings(json_encode(['jsonSchema' => ['type' => 'object', 'required' => ['a']]]));
+		$this->validator->validate($column, '{"a":1}');
+		$this->validator->validate($column, null);
+
+		$this->expectException(BadRequestError::class);
+		$this->expectExceptionMessage('Column "Config" does not match its JSON Schema: /: ');
+		$this->validator->validate($column, '{"b":1}');
 	}
 
 	public function testDoesNotCheckAColumnWithoutAFormatAgainstItsPattern(): void {

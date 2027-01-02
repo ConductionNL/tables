@@ -1,0 +1,37 @@
+[
+  {
+    "technicalName": "task",
+    "title": "Task name",
+    "type": "text"
+  },
+  {
+    "technicalName": "description",
+    "title": "Description",
+    "type": "text"
+  },
+  {
+    "technicalName": "target",
+    "title": "Target",
+    "type": "text"
+  },
+  {
+    "technicalName": "progress",
+    "title": "Progress",
+    "type": "number"
+  },
+  {
+    "technicalName": "comments",
+    "title": "Comments",
+    "type": "text"
+  },
+  {
+    "technicalName": "proofed",
+    "title": "Proofed",
+    "type": "selection"
+  },
+  {
+    "technicalName": "budget",
+    "title": "Budget",
+    "type": "number"
+  }
+]

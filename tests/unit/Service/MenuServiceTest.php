@@ -9,9 +9,10 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
@@ -31,9 +32,12 @@ use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
 use OCA\Tables\Model\MenuOrderEntry;
 use OCA\Tables\Model\MenuTarget;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationPreferencesService;
+use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\MenuService;
+use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\ShareService;
@@ -42,6 +46,7 @@ use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
+use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\INavigationManager;
 use OCP\IURLGenerator;
@@ -65,14 +70,16 @@ class MenuServiceTest extends DatabaseTestCase {
 	private const SHARED_VIEW_UUID = 'a5d8e2c4-4154-4cde-9f00-000000004154';
 
 	private MenuService $menuService;
-	private ContextService $contextService;
+	private ApplicationService $contextService;
 	private PageService $pageService;
 	private MenuItemMapper $menuItemMapper;
-	private ContextMapper $contextMapper;
+	private ApplicationMapper $contextMapper;
 	private ViewMapper&MockObject $viewMapper;
 	private LoggerInterface&MockObject $logger;
 	private PermissionsService&MockObject $permissionsService;
 	private IL10N&MockObject $l10n;
+	private IGroupManager&MockObject $groupManager;
+	private UserHelper&MockObject $userHelper;
 	private bool $canManage = true;
 	/** @var int[] */
 	private array $contextIds = [];
@@ -83,11 +90,11 @@ class MenuServiceTest extends DatabaseTestCase {
 		$l10n->method('t')->willReturnArgument(0);
 		$userHelper = $this->createMock(UserHelper::class);
 		$userHelper->method('getGroupIdsForUser')->willReturn([]);
-		$contextMapper = new ContextMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
+		$contextMapper = new ApplicationMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
 		$this->contextMapper = $contextMapper;
 		$pageMapper = new PageMapper($this->connectionAdapter);
 		$pageContentMapper = new PageContentMapper($this->connectionAdapter);
-		$widgetService = new WidgetService(new WidgetMapper($this->connectionAdapter), new ContextNodeRelationMapper($this->connectionAdapter), $this->connectionAdapter);
+		$widgetService = new WidgetService(new WidgetMapper($this->connectionAdapter), new ApplicationNodeRelationMapper($this->connectionAdapter), $this->connectionAdapter, $this->createMock(\OCA\Tables\Service\WidgetColumnGuard::class));
 		$this->menuItemMapper = new MenuItemMapper($this->connectionAdapter);
 		$this->permissionsService = $this->createMock(PermissionsService::class);
 		$this->permissionsService->method('canManageNodeById')->willReturn(true);
@@ -107,13 +114,16 @@ class MenuServiceTest extends DatabaseTestCase {
 		$tableMapper->method('findByUuid')->willReturnCallback(static fn (string $uuid): Table => [self::TABLE_UUID => $table, self::OTHER_TABLE_UUID => $otherTable][$uuid] ?? throw new DoesNotExistException('No table'));
 		$tableMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => array_values(array_intersect_key([self::TABLE_UUID => $table, self::OTHER_TABLE_UUID => $otherTable], array_flip($uuids))));
 		$this->viewMapper = $viewMapper;
+		$this->groupManager = $this->createMock(IGroupManager::class);
+		$this->userHelper = $this->createMock(UserHelper::class);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn([]);
 		$this->l10n = $this->createMock(IL10N::class);
 		$this->l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
-		$this->menuService = new MenuService($contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n);
+		$this->menuService = new MenuService($contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $this->viewMapper, $this->connectionAdapter, $this->l10n, $this->groupManager, $this->userHelper, new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 
-		$this->contextService = new ContextService(
+		$this->contextService = new ApplicationService(
 			$contextMapper,
-			new ContextNodeRelationMapper($this->connectionAdapter),
+			new ApplicationNodeRelationMapper($this->connectionAdapter),
 			$pageMapper,
 			$pageContentMapper,
 			$this->logger = $this->createMock(LoggerInterface::class),
@@ -131,8 +141,12 @@ class MenuServiceTest extends DatabaseTestCase {
 			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)),
 			$this->menuItemMapper,
 			$this->menuService,
+			$this->createMock(ApplicationSettingsService::class),
+			$this->createMock(ApplicationPreferencesService::class),
+			$this->createMock(PageFilterService::class),
+			$this->createMock(\OCA\Tables\Db\ColumnMapper::class),
 		);
-		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper);
+		$this->pageService = new PageService($contextMapper, $pageMapper, $pageContentMapper, $widgetService, new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class)), $this->connectionAdapter, $this->menuItemMapper, $this->createMock(PermissionsService::class), $this->createMock(UserHelper::class), $this->createMock(IGroupManager::class), $this->createMock(ColumnMapper::class), $this->createMock(ShareService::class), $this->createMock(PageFilterService::class), $this->viewMapper);
 	}
 
 	protected function tearDown(): void {
@@ -156,6 +170,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			'icon' => null,
 			'description' => null,
 			'target' => ['pageId' => $startPageId],
+			'groups' => null,
 		]], $menu);
 	}
 
@@ -225,7 +240,7 @@ class MenuServiceTest extends DatabaseTestCase {
 	public function testAReaderDoesNotSeeItemsOfTablesTheApplicationDoesNotLetThemRead(): void {
 		[$contextId, , , $readable] = $this->createApplication();
 		$this->viewMapper->method('findIdToTitleMap')->willReturnCallback(static fn (array $ids): array => in_array(self::TABLE, $ids, true) ? [self::TABLE => 'Hidden view'] : []);
-		[$hidden] = $this->contextService->addNodeToContextAndStartpage($contextId, self::TABLE, Application::NODE_TYPE_VIEW, 0, 100, self::OWNER);
+		[$hidden] = $this->contextService->addNodeToContextAndStartpage($contextId, self::TABLE, AppInfo::NODE_TYPE_VIEW, 0, 100, self::OWNER);
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['nodeRelId' => $readable]), self::OWNER);
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['nodeRelId' => $hidden->getId()]), self::OWNER);
 		$this->menuService->create($contextId, 'Secret', null, null, MenuTarget::fromArray(['nodeRelId' => $hidden->getId()]), self::OWNER);
@@ -444,7 +459,7 @@ class MenuServiceTest extends DatabaseTestCase {
 
 	public function testAnItemWhoseTableIsGoneIsLeftOutOfTheMenuAndOfItsOrder(): void {
 		[$contextId] = $this->createApplication();
-		[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, self::TABLE + 1, Application::NODE_TYPE_TABLE, 1, 100, self::OWNER);
+		[$relation] = $this->contextService->addNodeToContextAndStartpage($contextId, self::TABLE + 1, AppInfo::NODE_TYPE_TABLE, 1, 100, self::OWNER);
 		$item = new MenuItem();
 		$item->setContextId($contextId);
 		$item->setOrder(1);
@@ -488,12 +503,12 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->saveOrder($contextId, MenuOrderEntry::listFromArray(array_map(static fn (array $item): array => ['id' => $item['id'], 'parentId' => $item['id'] === $site['id'] ? $group['id'] : null], $menu)), $this->version($contextId), self::OWNER);
 		$exported = $this->menuService->export($this->contextService->findById($contextId, self::OWNER));
 
-		$imported = $this->contextService->create('Imported', 'tables', '', [['id' => self::TABLE, 'type' => Application::NODE_TYPE_TABLE]], self::OWNER, Application::OWNER_TYPE_USER);
+		$imported = $this->contextService->create('Imported', 'tables', '', [['id' => self::TABLE, 'type' => AppInfo::NODE_TYPE_TABLE]], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $imported->getId();
 		$importedContext = $this->contextService->findById($imported->getId(), self::OWNER);
 		$importedStartPageId = (int)array_key_first(array_filter($importedContext->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_STARTPAGE));
-		$preview = $this->menuService->previewSchemeImport($importedContext, $exported, ['dashboard' => $importedStartPageId], [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
-		$this->contextService->importScheme($imported->getId(), 'Imported', 'tables', '', [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
+		$preview = $this->menuService->previewSchemeImport($importedContext, $exported, ['dashboard' => $importedStartPageId], [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$this->contextService->importScheme($imported->getId(), 'Imported', 'tables', '', [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
 
 		$shape = static fn (array $items): array => array_map(static fn (array $item): array => [$item['displayTitle'], $item['parent'], $item['target'], $item['icon']], $items);
 		$expected = $shape($exported);
@@ -510,7 +525,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);
 		$before = array_column($this->menu($contextId), 'target');
 		$exported = $this->menuService->export($this->contextService->findById($contextId, self::OWNER));
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 
 		$result = $this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $exported);
 
@@ -531,7 +546,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$viewMapper = $this->createMock(ViewMapper::class);
 		$viewMapper->expects($this->once())->method('findMany')->with([])->willReturn([]);
 		$viewMapper->expects($this->never())->method('findIdToTitleMap');
-		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n);
+		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $tableMapper, $viewMapper, $this->connectionAdapter, $this->l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 
 		$exported = $menuService->export($this->contextService->findById($contextId, self::OWNER));
 
@@ -578,7 +593,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);
 		$before = $this->menu($contextId);
 
-		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER);
+		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER);
 
 		$this->assertSame($before, $this->menu($contextId));
 	}
@@ -591,7 +606,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			['title' => null, 'target' => ['page' => 'dashboard']],
 		];
 
-		$imported = $this->contextService->importScheme($contextId, 'Sales', 'tables', '', [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER, $menu);
+		$imported = $this->contextService->importScheme($contextId, 'Sales', 'tables', '', [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]], ['addTables' => [], 'modifyTables' => []], self::OWNER, $menu);
 
 		$this->assertSame(['Projects', 'Sales'], array_column($this->menu($contextId), 'displayTitle'));
 		$this->assertSame([['index' => 0, 'title' => 'Elsewhere', 'reason' => 'Its table is not part of the application.']], $imported['menuSkipped']);
@@ -606,12 +621,12 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->viewMapper->method('findAllByUuids')->willReturnCallback(static fn (array $uuids): array => in_array(self::VIEW_UUID, $uuids, true) ? [$view] : []);
 		$this->viewMapper->method('findMany')->willReturnCallback(static fn (array $ids): array => in_array(self::VIEW, $ids, true) ? [self::VIEW => $view] : []);
 		$this->viewMapper->method('findIdToTitleMap')->willReturnCallback(static fn (array $ids): array => in_array(self::VIEW, $ids, true) ? [self::VIEW => 'Open projects'] : []);
-		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::TABLE, 'type' => Application::NODE_TYPE_TABLE], ['id' => self::VIEW, 'type' => Application::NODE_TYPE_VIEW]], self::OWNER, Application::OWNER_TYPE_USER);
+		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::TABLE, 'type' => AppInfo::NODE_TYPE_TABLE], ['id' => self::VIEW, 'type' => AppInfo::NODE_TYPE_VIEW]], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$contextId = $context->getId();
 		$this->contextIds[] = $contextId;
 		$nodes = [
-			['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1],
-			['node_type' => Application::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1],
+			['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1],
+			['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_uuid' => self::VIEW_UUID, 'permissions' => 1],
 		];
 		$menu = [
 			['title' => 'Shared', 'target' => ['view' => self::SHARED_VIEW_UUID]],
@@ -623,7 +638,7 @@ class MenuServiceTest extends DatabaseTestCase {
 
 		$imported = $this->menu($contextId);
 		$withNodes = $this->contextService->findById($contextId, self::OWNER);
-		$viewRelations = array_keys(array_filter($withNodes->getNodes(), static fn (array $node): bool => $node['node_type'] === Application::NODE_TYPE_VIEW));
+		$viewRelations = array_keys(array_filter($withNodes->getNodes(), static fn (array $node): bool => $node['node_type'] === AppInfo::NODE_TYPE_VIEW));
 		$startPages = array_keys(array_filter($withNodes->getPages(), static fn (array $page): bool => $page['page_type'] === Page::TYPE_STARTPAGE));
 		$this->assertSame([['Open projects', ['nodeRelId' => $viewRelations[0]]], ['Sales', ['pageId' => $startPages[0]]]], array_map(static fn (array $item): array => [$item['displayTitle'], $item['target']], $imported));
 	}
@@ -634,7 +649,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['nodeRelId' => $nodeRelId]), self::OWNER);
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);
 		$context = $this->contextService->findById($contextId, self::OWNER);
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 		$scheme = ['menu' => $this->menuService->export($context)];
 		foreach ($this->menu($contextId) as $item) {
 			if ($item['target'] !== ['pageId' => $startPageId]) {
@@ -642,7 +657,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			}
 		}
 
-		$preview = $this->menuService->previewSchemeImport($this->contextService->findById($contextId, self::OWNER), $scheme['menu'], ['dashboard' => $startPageId, $context->getPages()[$pageId]['slug'] => $pageId], [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$preview = $this->menuService->previewSchemeImport($this->contextService->findById($contextId, self::OWNER), $scheme['menu'], ['dashboard' => $startPageId, $context->getPages()[$pageId]['slug'] => $pageId], [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
 		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
 
 		$this->assertSame([[], ['pageId' => $startPageId], ['nodeRelId' => $nodeRelId], ['pageId' => $pageId]], [$preview['skipped'], ...array_column($this->menu($contextId), 'target')]);
@@ -651,7 +666,7 @@ class MenuServiceTest extends DatabaseTestCase {
 	public function testAPreviewedItemStaysInItsGroupWhenAnItemBeforeItIsSkipped(): void {
 		[$contextId, $startPageId] = $this->createApplication();
 		$context = $this->contextService->findById($contextId, self::OWNER);
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 		$menu = [
 			['title' => null, 'displayTitle' => 'Source application', 'target' => ['page' => 'dashboard']],
 			['title' => 'Projects', 'target' => ['table' => self::TABLE_UUID]],
@@ -661,7 +676,7 @@ class MenuServiceTest extends DatabaseTestCase {
 			['title' => 'Site', 'parent' => 3, 'target' => ['url' => 'https://nextcloud.com']],
 		];
 
-		$preview = $this->menuService->previewSchemeImport($context, $menu, ['dashboard' => $startPageId], [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$preview = $this->menuService->previewSchemeImport($context, $menu, ['dashboard' => $startPageId], [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
 		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
 
 		$imported = $this->menu($contextId);
@@ -692,10 +707,10 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->create($contextId, 'Grid item', null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);
 		$context = $this->contextService->findById($contextId, self::OWNER);
 		$exported = $this->menuService->export($context);
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 
 		$pageIds = array_flip(array_map(static fn (array $page): string => (string)$page['slug'], $context->getPages()));
-		$preview = $this->menuService->previewSchemeImport($context, $exported, $pageIds, [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$preview = $this->menuService->previewSchemeImport($context, $exported, $pageIds, [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
 		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
 
 		$this->assertSame([], $preview['skipped']);
@@ -706,10 +721,10 @@ class MenuServiceTest extends DatabaseTestCase {
 		[$contextId] = $this->createApplication();
 		$before = $this->menu($contextId);
 		$context = $this->contextService->findById($contextId, self::OWNER);
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 		$menu = [['title' => 'x', 'target' => ['url' => 'https://a.example']]];
 
-		$preview = $this->menuService->previewSchemeImport($context, $menu, [], [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$preview = $this->menuService->previewSchemeImport($context, $menu, [], [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
 		try {
 			$this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $menu);
 			$this->fail('The import saved a menu without an item that opens the start page.');
@@ -726,9 +741,9 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['url' => 'https://nextcloud.com']), self::OWNER);
 		$context = $this->contextService->findById($contextId, self::OWNER);
 		$exported = $this->menuService->export($context);
-		$nodes = [['node_type' => Application::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
+		$nodes = [['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_uuid' => self::TABLE_UUID, 'permissions' => 1]];
 
-		$preview = $this->menuService->previewSchemeImport($context, $exported, [$context->getPages()[$startPageId]['slug'] => $startPageId], [Application::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
+		$preview = $this->menuService->previewSchemeImport($context, $exported, [$context->getPages()[$startPageId]['slug'] => $startPageId], [AppInfo::NODE_TYPE_TABLE . ':' . self::TABLE_UUID => self::TABLE]);
 		$this->contextService->importScheme($contextId, 'Sales', 'tables', '', $nodes, ['addTables' => [], 'modifyTables' => []], self::OWNER, $preview['to']);
 
 		$this->assertNull($preview['refusal']);
@@ -751,7 +766,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		[$contextId] = $this->createApplication();
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => '[' . vsprintf($text, $parameters) . ']');
-		$menuService = new MenuService($this->contextMapper, new ContextNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n);
+		$menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $this->menuItemMapper, $this->permissionsService, $this->createMock(TableMapper::class), $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
 		$context = $this->contextService->findById($contextId, self::OWNER);
 		$menu = [
 			['title' => null, 'displayTitle' => 'Elsewhere', 'target' => ['table' => self::OTHER_TABLE_UUID]],
@@ -767,9 +782,9 @@ class MenuServiceTest extends DatabaseTestCase {
 	public function testAMovedUsersMenuFollowsTheTablesAndViewsTheyWereImportedAs(): void {
 		$this->stubTheView();
 		$context = $this->contextService->create('Sales', 'tables', '', [
-			['id' => self::TABLE, 'type' => Application::NODE_TYPE_TABLE],
-			['id' => self::VIEW, 'type' => Application::NODE_TYPE_VIEW],
-		], self::OWNER, Application::OWNER_TYPE_USER);
+			['id' => self::TABLE, 'type' => AppInfo::NODE_TYPE_TABLE],
+			['id' => self::VIEW, 'type' => AppInfo::NODE_TYPE_VIEW],
+		], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $context->getId();
 		$relationIds = array_column($this->contextService->findById($context->getId(), self::OWNER)->getNodes(), 'id', 'node_id');
 		$this->menuService->create($context->getId(), null, null, null, MenuTarget::fromArray(['nodeRelId' => $relationIds[self::TABLE]]), self::OWNER);
@@ -791,7 +806,7 @@ class MenuServiceTest extends DatabaseTestCase {
 
 	public function testAMovedUsersMenuItemFindsItsViewWhenTwoViewsShareItsUuid(): void {
 		$this->stubTheView();
-		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::VIEW, 'type' => Application::NODE_TYPE_VIEW]], self::OWNER, Application::OWNER_TYPE_USER);
+		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::VIEW, 'type' => AppInfo::NODE_TYPE_VIEW]], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $context->getId();
 		$this->menuService->create($context->getId(), null, null, null, MenuTarget::fromArray(['nodeRelId' => (int)array_key_first($this->contextService->findById($context->getId(), self::OWNER)->getNodes())]), self::OWNER);
 		$context = $this->contextService->findById($context->getId(), self::OWNER);
@@ -826,9 +841,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider unusableItems
-	 */
+	#[DataProvider('unusableItems')]
 	public function testAnImportSkipsTheItemsItCannotUseWithTheReason(array $exported, string $reason): void {
 		[$contextId, $startPageId] = $this->createApplication();
 		$before = $this->menu($contextId);
@@ -874,6 +887,24 @@ class MenuServiceTest extends DatabaseTestCase {
 		$this->assertSame([null, $menu[0]['id'], $menu[0]['id'], null], array_column($menu, 'parentId'));
 	}
 
+	public function testAnImportedItemKeepsItsGroupsEvenOnesThisInstanceLacksAndTheExportCarriesThem(): void {
+		[$contextId, $startPageId] = $this->createApplication();
+		$exported = [
+			['title' => null, 'target' => ['page' => 'start']],
+			['title' => 'Staff site', 'target' => ['url' => 'https://nextcloud.com'], 'groups' => ['no-such-group-' . $contextId, 'admin']],
+			['title' => 'Bad groups', 'target' => ['url' => 'https://docs.nextcloud.com'], 'groups' => 'admin'],
+		];
+
+		$skipped = $this->menuService->import($this->contextService->findById($contextId, self::OWNER), $exported, static fn (): ?int => null, static fn (): ?int => $startPageId);
+
+		// a group the instance lacks stays, so the item is hidden rather than shown to everyone
+		$this->assertSame([null, ['admin', 'no-such-group-' . $contextId]], array_column($this->menu($contextId), 'groups'));
+		$this->assertSame([2], array_column($skipped, 'index'));
+		$export = $this->menuService->export($this->contextService->findById($contextId, self::OWNER));
+		$this->assertArrayNotHasKey('groups', $export[0]);
+		$this->assertSame(['admin', 'no-such-group-' . $contextId], $export[1]['groups']);
+	}
+
 	public static function menusWithoutAUsableItem(): array {
 		return [
 			'an empty menu' => [[], 0],
@@ -881,9 +912,7 @@ class MenuServiceTest extends DatabaseTestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider menusWithoutAUsableItem
-	 */
+	#[DataProvider('menusWithoutAUsableItem')]
 	public function testAnImportThatKeepsNoItemLeavesTheMenuAsItIs(array $exported, int $skippedCount): void {
 		[$contextId, , $pageId] = $this->createApplication();
 		$this->menuService->create($contextId, null, null, null, MenuTarget::fromArray(['pageId' => $pageId]), self::OWNER);
@@ -940,7 +969,7 @@ class MenuServiceTest extends DatabaseTestCase {
 	 * @return array{int, int, int, int} ids of the application, start page, grid page and node relation
 	 */
 	private function createApplication(): array {
-		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::TABLE, 'type' => Application::NODE_TYPE_TABLE]], self::OWNER, Application::OWNER_TYPE_USER);
+		$context = $this->contextService->create('Sales', 'tables', '', [['id' => self::TABLE, 'type' => AppInfo::NODE_TYPE_TABLE]], self::OWNER, AppInfo::OWNER_TYPE_USER);
 		$this->contextIds[] = $context->getId();
 		$page = $this->pageService->createGridPage($context->getId(), 'Overview', null, null, null);
 		$context = $this->contextService->findById($context->getId(), self::OWNER);

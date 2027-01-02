@@ -21,13 +21,16 @@ use OCA\Tables\Event\TableDeletedEvent;
 use OCA\Tables\Event\TableOwnershipTransferredEvent;
 use OCA\Tables\Event\ViewDeletedEvent;
 use OCA\Tables\Federation\FederationProvider;
+use OCA\Tables\Helper\ApiUserId;
 use OCA\Tables\Listener\AddMissingIndicesListener;
 use OCA\Tables\Listener\AnalyticsDatasourceListener;
 use OCA\Tables\Listener\DisplayNameChangedListener;
+use OCA\Tables\Listener\GroupVisibilityCleanupListener;
 use OCA\Tables\Listener\LoadAdditionalEntriesListener;
 use OCA\Tables\Listener\LoadAdditionalListener;
 use OCA\Tables\Listener\ReceiverCleanupListener;
 use OCA\Tables\Listener\ResourceTypeRegisterListener;
+use OCA\Tables\Listener\RowAuditListener;
 use OCA\Tables\Listener\SearchIndexListener;
 use OCA\Tables\Listener\SystemTagDeletedListener;
 use OCA\Tables\Listener\TablesReferenceListener;
@@ -41,6 +44,7 @@ use OCA\Tables\Middleware\ShareControlMiddleware;
 use OCA\Tables\Notification\Notifier;
 use OCA\Tables\Reference\ContentReferenceProvider;
 use OCA\Tables\Reference\ReferenceProvider;
+use OCA\Tables\Reference\RowReferenceProvider;
 use OCA\Tables\Search\SearchTablesProvider;
 use OCA\Tables\Service\Support\AuditLogServiceInterface;
 use OCA\Tables\Service\Support\DefaultAuditLogService;
@@ -57,6 +61,8 @@ use OCP\Federation\ICloudFederationProvider;
 use OCP\Federation\ICloudFederationProviderManager;
 use OCP\Group\Events\GroupChangedEvent;
 use OCP\Group\Events\GroupDeletedEvent;
+use OCP\IRequest;
+use OCP\IUserSession;
 use OCP\Navigation\Events\LoadAdditionalEntriesEvent;
 use OCP\OCM\Events\LocalOCMDiscoveryEvent;
 use OCP\Security\Signature\ISignatoryManager;
@@ -108,6 +114,19 @@ class Application extends App implements IBootstrap {
 
 		$context->registerService(AuditLogServiceInterface::class, fn (ContainerInterface $c) => $c->get(DefaultAuditLogService::class));
 		$context->registerService(ISignatoryManager::class, fn (ContainerInterface $c) => $c->get(OCMSignatoryManager::class));
+		$context->registerService('userId', function (ContainerInterface $c): ?string {
+			$userId = $c->get(IUserSession::class)->getUser()?->getUID();
+			if ($userId !== null) {
+				return $userId;
+			}
+			try {
+				$path = $c->get(IRequest::class)->getPathInfo();
+			} catch (\Exception) {
+				// No request path on the command line
+				$path = false;
+			}
+			return ApiUserId::resolve(null, $path);
+		});
 
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(DatasourceEvent::class, AnalyticsDatasourceListener::class);
@@ -122,6 +141,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(RowUpdatedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(RowDeletedEvent::class, SearchIndexListener::class);
 		$context->registerEventListener(TableDeletedEvent::class, SearchIndexListener::class);
+		$context->registerEventListener(TableDeletedEvent::class, RowAuditListener::class);
 		$context->registerEventListener(UserChangedEvent::class, DisplayNameChangedListener::class);
 		$context->registerEventListener(GroupChangedEvent::class, DisplayNameChangedListener::class);
 		$context->registerEventListener(CircleEditedEvent::class, DisplayNameChangedListener::class);
@@ -129,6 +149,7 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(AddMissingIndicesEvent::class, AddMissingIndicesListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, ReceiverCleanupListener::class);
 		$context->registerEventListener(GroupDeletedEvent::class, ReceiverCleanupListener::class);
+		$context->registerEventListener(GroupDeletedEvent::class, GroupVisibilityCleanupListener::class);
 		$context->registerEventListener(CircleDestroyedEvent::class, ReceiverCleanupListener::class);
 		$context->registerEventListener(LocalOCMDiscoveryEvent::class, ResourceTypeRegisterListener::class);
 		$context->registerEventListener(ManagerEvent::EVENT_DELETE, SystemTagDeletedListener::class);
@@ -139,6 +160,7 @@ class Application extends App implements IBootstrap {
 
 		$context->registerReferenceProvider(ReferenceProvider::class);
 		$context->registerReferenceProvider(ContentReferenceProvider::class);
+		$context->registerReferenceProvider(RowReferenceProvider::class);
 
 		$context->registerCapability(Capabilities::class);
 

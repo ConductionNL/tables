@@ -1,0 +1,23 @@
+[
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0d01",
+        "cells": {
+            "subject": "Team kick-off",
+            "date": "2027-01-11"
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0d02",
+        "cells": {
+            "subject": "Budget review",
+            "date": "2027-01-18"
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0d03",
+        "cells": {
+            "subject": "Neighbourhood consultation",
+            "date": "2027-01-25"
+        }
+    }
+]

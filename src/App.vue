@@ -4,7 +4,12 @@
 -->
 <template>
 	<NcContent app-name="tables">
-		<Navigation v-if="!isPublicShare" />
+		<ApplicationNavigation v-if="standaloneContextId !== null"
+			:context-id="Number(standaloneContextId)"
+			:start-page-id="startPageId"
+			:can-manage="canEditApplication"
+			:nodes="activeContext?.nodes" />
+		<Navigation v-else-if="!isPublicShare" />
 		<NcAppContent>
 			<div v-if="isLoadingSomething" class="icon-loading loading-placeholder" />
 
@@ -12,15 +17,20 @@
 			<router-view v-else-if="!isLoadingSomething" />
 		</NcAppContent>
 		<Sidebar v-if="!isPublicShare" />
+		<DetailRowSidebar v-if="!isPublicShare" />
 	</NcContent>
 </template>
 
 <script>
 import { NcContent, NcAppContent } from '@nextcloud/vue'
 import Navigation from './modules/navigation/sections/Navigation.vue'
+import ApplicationNavigation from './modules/application/ApplicationNavigation.vue'
+import { isStartPage } from './modules/grid/gridLayout.js'
+import permissionsMixin from './shared/components/ncTable/mixins/permissionsMixin.js'
 import PublicTableView from './pages/PublicTableView.vue'
 import { mapState, mapActions } from 'pinia'
 import Sidebar from './modules/sidebar/sections/Sidebar.vue'
+import DetailRowSidebar from './modules/detail/DetailRowSidebar.vue'
 import { useResizeObserver } from '@vueuse/core'
 import { loadState } from '@nextcloud/initial-state'
 import { useTablesStore } from './store/store.js'
@@ -29,12 +39,15 @@ import { generateUrl } from '@nextcloud/router'
 export default {
 	name: 'App',
 	components: {
+		ApplicationNavigation,
 		PublicTableView,
 		Sidebar,
+		DetailRowSidebar,
 		NcContent,
 		NcAppContent,
 		Navigation,
 	},
+	mixins: [permissionsMixin],
 	props: {
 		tableId: {
 			type: Number,
@@ -46,12 +59,21 @@ export default {
 			loading: false,
 			defaultPageTitle: false,
 			shareToken: loadState('tables', 'shareToken', false),
+			standaloneContextId: loadState('tables', 'contextId', null),
 		}
 	},
 	computed: {
 		...mapState(useTablesStore, ['isLoadingSomething', 'activeView', 'activeTable', 'activeContext']),
+		startPageId() {
+			const startPage = Object.values(this.activeContext?.pages ?? {}).find(isStartPage)
+			return startPage ? Number(startPage.id) : null
+		},
 		isPublicShare() {
 			return !!this.shareToken
+		},
+		// The editor lives on the application page, so the edit entry waits until that page is shown
+		canEditApplication() {
+			return !this.isLoadingSomething && this.canManageContext(this.activeContext)
 		},
 	},
 	watch: {

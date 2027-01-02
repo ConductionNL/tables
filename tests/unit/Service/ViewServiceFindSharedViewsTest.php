@@ -10,12 +10,12 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Activity\ActivityManager;
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\UserHelper;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
@@ -33,7 +33,7 @@ final class ViewServiceFindSharedViewsTest extends TestCase {
 	private PermissionsService&MockObject $permissionsService;
 	private ViewMapper&MockObject $mapper;
 	private ShareService&MockObject $shareService;
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private ViewService $service;
 
 	protected function setUp(): void {
@@ -43,7 +43,7 @@ final class ViewServiceFindSharedViewsTest extends TestCase {
 		$this->permissionsService->method('preCheckUserId')->willReturn('reader');
 		$this->mapper = $this->createMock(ViewMapper::class);
 		$this->shareService = $this->createMock(ShareService::class);
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 
 		$this->service = new ViewService(
 			$this->permissionsService,
@@ -74,15 +74,15 @@ final class ViewServiceFindSharedViewsTest extends TestCase {
 
 	public function testUnreadableApplicationViewIsLeftOut(): void {
 		$this->shareService->method('findViewsSharedWithMe')->willReturn([3 => $this->view(3)]);
-		$context = new Context();
+		$context = new Application();
 		$context->setId(50);
 		$context->setNodes([
-			['node_id' => 20, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1],
-			['node_id' => 21, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 0],
+			['node_id' => 20, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 1],
+			['node_id' => 21, 'node_type' => AppInfo::NODE_TYPE_VIEW, 'permissions' => 0],
 		]);
 		$this->contextService->method('findAll')->willReturn([$context]);
 		$this->permissionsService->method('canAccessNodeById')
-			->willReturnCallback(static fn (int $type, int $id): bool => $type === Application::NODE_TYPE_VIEW && $id === 20);
+			->willReturnCallback(static fn (int $type, int $id): bool => $type === AppInfo::NODE_TYPE_VIEW && $id === 20);
 		$this->permissionsService->method('canAccessView')
 			->willReturnCallback(static fn (View $view): bool => $view->getId() !== 21);
 		$this->mapper->method('find')->willReturnCallback(fn (int $id): View => $this->view($id));

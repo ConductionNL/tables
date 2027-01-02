@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\Helper\GroupVisibility;
+use OCA\Tables\Model\WidgetStyle;
 use OCP\AppFramework\Db\Entity;
 
 /**
@@ -16,7 +18,7 @@ use OCP\AppFramework\Db\Entity;
  * on the grid, its settings, stored as one JSON object, and for a data widget the node
  * relation of the table or view it shows.
  *
- * @psalm-type TablesWidgetSettingValue = string|list<array{key: string, title: string}>
+ * @psalm-import-type TablesWidgetValue from \OCA\Tables\ResponseDefinitions
  *
  * @method getPageId(): int
  * @method setPageId(int $value): void
@@ -44,6 +46,10 @@ use OCP\AppFramework\Db\Entity;
  * @method setParentId(?int $value): void
  * @method getParentTab(): ?string
  * @method setParentTab(?string $value): void
+ * @method getVisibleGroups(): ?string
+ * @method setVisibleGroups(?string $value): void
+ * @method getStyle(): ?string
+ * @method setStyle(?string $value): void
  */
 class Widget extends Entity {
 	/** Non-ASCII text and slashes are stored as written, so limits count the text itself. */
@@ -62,6 +68,8 @@ class Widget extends Entity {
 	protected ?int $nodeRelId = null;
 	protected ?int $parentId = null;
 	protected ?string $parentTab = null;
+	protected ?string $visibleGroups = null;
+	protected ?string $style = null;
 
 	public function __construct() {
 		$this->addType('id', 'integer');
@@ -75,7 +83,7 @@ class Widget extends Entity {
 	}
 
 	/**
-	 * @return array<string, TablesWidgetSettingValue>
+	 * @return array<string, TablesWidgetValue>
 	 */
 	public function getSettingsArray(): array {
 		$settings = $this->getSettings();
@@ -83,14 +91,14 @@ class Widget extends Entity {
 			return [];
 		}
 		$decoded = json_decode($settings, true);
-		/** @var array<string, TablesWidgetSettingValue> */
+		/** @var array<string, TablesWidgetValue> */
 		return is_array($decoded) ? $decoded : [];
 	}
 
 	/**
 	 * Stores the settings as one JSON object, `{}` when there are none.
 	 *
-	 * @param array<string, TablesWidgetSettingValue> $settings
+	 * @param array<string, TablesWidgetValue> $settings
 	 * @throws \JsonException
 	 */
 	public function setSettingsArray(array $settings): void {
@@ -101,11 +109,37 @@ class Widget extends Entity {
 	 * The settings for a response, ordered by name: an array, which OCS also renders as
 	 * XML, or an empty object when there are none, so JSON shows `{}` and not `[]`.
 	 *
-	 * @return array<string, TablesWidgetSettingValue>|\stdClass
+	 * @return array<string, TablesWidgetValue>|\stdClass
 	 */
 	public function getSettingsForResponse(): array|\stdClass {
 		$settings = $this->getSettingsArray();
 		ksort($settings);
 		return $settings === [] ? new \stdClass() : $settings;
+	}
+
+	/**
+	 * The groups that see the widget, or null for everyone.
+	 *
+	 * @return list<string>|null
+	 */
+	public function getGroupsList(): ?array {
+		return GroupVisibility::decode($this->visibleGroups);
+	}
+
+	/**
+	 * @param list<string>|null $groups
+	 */
+	public function setGroupsList(?array $groups): void {
+		$this->setVisibleGroups(GroupVisibility::encode($groups));
+	}
+
+	/**
+	 * The style for a response: the theme colours, or null when the widget has none.
+	 *
+	 * @return ?array{background: ?string, border: ?string}
+	 */
+	public function getStyleForResponse(): ?array {
+		$style = WidgetStyle::fromStored($this->getStyle());
+		return $style->isEmpty() ? null : $style->jsonSerialize();
 	}
 }

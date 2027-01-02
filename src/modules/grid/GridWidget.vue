@@ -5,29 +5,47 @@
 <template>
 	<component :is="hasHeading ? 'section' : 'div'"
 		class="grid-widget"
+		:class="styleClasses"
 		:aria-labelledby="hasHeading ? headingId : undefined"
 		data-cy="gridWidget">
-		<header v-if="hasHeading || editable"
+		<header v-if="hasHeading || editable || hideable"
 			class="grid-widget__header"
 			:class="{ 'grid-widget__header--floating': !hasHeading }">
 			<component :is="'h' + gridHeadingLevel" v-if="hasHeading" :id="headingId" class="grid-widget__title">
 				<NamedIcon v-if="widget.icon" :name="widget.icon" :size="20" />
 				<span class="grid-widget__title-text">{{ label }}</span>
+				<LimitedMarker :groups="widget.groups ?? null" />
 			</component>
-			<NcActions v-if="editable"
+			<LimitedMarker v-else :groups="widget.groups ?? null" />
+			<NcActions v-if="editable || hideable"
 				ref="actions"
 				:aria-label="t('tables', 'Actions for {label}', { label })" :force-menu="true">
-				<NcActionButton v-if="isKnownType" :close-after-click="true" @click="$emit('configure', widget)">
+				<NcActionButton v-if="editable && isKnownType" :close-after-click="true" @click="$emit('configure', widget)">
 					<template #icon>
 						<CogOutline :size="20" />
 					</template>
 					{{ t('tables', 'Configure widget') }}
 				</NcActionButton>
-				<NcActionButton :close-after-click="true" @click="$emit('remove', widget)">
+				<NcActionButton v-if="editable && isContainer"
+					:close-after-click="true"
+					data-cy="containerWidgetAddFromMenu"
+					@click="$emit('add', widget)">
+					<template #icon>
+						<Plus :size="20" />
+					</template>
+					{{ t('tables', 'Add widget to this container') }}
+				</NcActionButton>
+				<NcActionButton v-if="editable" :close-after-click="true" @click="$emit('remove', widget)">
 					<template #icon>
 						<TrashCanOutline :size="20" />
 					</template>
 					{{ t('tables', 'Remove widget') }}
+				</NcActionButton>
+				<NcActionButton v-if="!editable" :close-after-click="true" data-cy="gridWidgetHide" @click="$emit('hide', widget)">
+					<template #icon>
+						<EyeOffOutline :size="20" />
+					</template>
+					{{ t('tables', 'Hide for me') }}
 				</NcActionButton>
 				<NcActionSeparator v-if="arrangeable" />
 				<NcActionButton v-for="step in arrangeable ? layoutSteps : []"
@@ -71,12 +89,15 @@ import ArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import ArrowRight from 'vue-material-design-icons/ArrowRight.vue'
 import ArrowUp from 'vue-material-design-icons/ArrowUp.vue'
 import CogOutline from 'vue-material-design-icons/CogOutline.vue'
+import EyeOffOutline from 'vue-material-design-icons/EyeOffOutline.vue'
+import Plus from 'vue-material-design-icons/Plus.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
 import { mapActions, mapState } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetTarget } from './gridLayout.js'
-import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, findWidgetType, targetTitle, widgetStyle, widgetTarget } from './gridLayout.js'
+import { AGGREGATE_WIDGET_TYPES, WIDGET_TYPE_BANNER, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_CONTAINER, WIDGET_TYPE_DATA, WIDGET_TYPE_LABEL, WIDGET_TYPE_MAP, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_RELATED_ROWS, WIDGET_TYPE_STAGES, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetComponent } from './widgetRegistry.js'
 
 /**
  * The card around one widget: its optional title, icon and description, its edit actions and the
@@ -86,6 +107,7 @@ import { WIDGET_TYPE_DATA, WIDGET_TYPE_TABLES, WIDGET_TYPE_TABS, getWidgetCompon
 export default {
 	name: 'GridWidget',
 	components: {
+		LimitedMarker,
 		NcActionButton,
 		NcActions,
 		NcActionSeparator,
@@ -98,7 +120,9 @@ export default {
 		ArrowRight,
 		ArrowUp,
 		CogOutline,
+		EyeOffOutline,
 		NamedIcon,
+		Plus,
 		TrashCanOutline,
 	},
 	inject: {
@@ -135,13 +159,18 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// A user may hide the widget from their own view of the page
+		hideable: {
+			type: Boolean,
+			default: false,
+		},
 		// False on a narrowed grid, which is only shown and never arranged
 		arrangeable: {
 			type: Boolean,
 			default: true,
 		},
 	},
-	emits: ['configure', 'remove', 'move'],
+	emits: ['configure', 'add', 'remove', 'move', 'hide'],
 	data() {
 		return {
 			// Read out after a step from the menu, once the widget is at its new place
@@ -150,19 +179,34 @@ export default {
 		}
 	},
 	computed: {
+		// On the page of one row (…/row/:rowId) a widget may show that row
+		routeRowId() {
+			const rowId = Number.parseInt(this.$route?.params?.rowId, 10)
+			return Number.isInteger(rowId) ? rowId : null
+		},
 		...mapState(useTablesStore, ['widgetTypes', 'tables', 'views']),
 		// The same in view and edit mode, so the widgets keep their size; without a title the edit
 		// menu floats over the widget
 		hasHeading() {
 			return !!this.widget.title || !!this.sourceTitle
 		},
-		// A data widget without a title of its own takes the title of its table or view
+		// A data or list widget without a title of its own takes the title of its table or view
 		sourceTitle() {
-			if (this.widget.type !== WIDGET_TYPE_DATA) {
+			if (![WIDGET_TYPE_DATA, WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_MAP, WIDGET_TYPE_RELATED_ROWS].includes(this.widget.type)) {
 				return ''
 			}
 			const target = widgetTarget(this.widget, this.nodes)
 			return target ? targetTitle(target, this.tables, this.views) : ''
+		},
+		// Theme colours only, so the server-checked style never reaches the page as free CSS
+		styleClasses() {
+			const style = widgetStyle(this.widget.style)
+			return style === null
+				? []
+				: [style.background && 'grid-widget--background-' + style.background, style.border && 'grid-widget--border-' + style.border].filter(Boolean)
+		},
+		isContainer() {
+			return this.widget.type === WIDGET_TYPE_CONTAINER
 		},
 		headingId() {
 			return 'grid-widget-title-' + this.widget.key
@@ -176,13 +220,32 @@ export default {
 		// A data widget shows a table or view of the application, the others their own settings
 		componentProps() {
 			if (this.widget.type === WIDGET_TYPE_DATA) {
-				return { target: widgetTarget(this.widget, this.nodes), editable: this.editable, showTitle: !this.sourceTitle }
+				return {
+					target: widgetTarget(this.widget, this.nodes),
+					editable: this.editable,
+					showTitle: !this.sourceTitle,
+					pageSize: Number(this.widget.settings?.pageSize) || undefined,
+					settings: this.widget.settings ?? {},
+				}
+			}
+			if ([WIDGET_TYPE_OBJECT_TABLE, WIDGET_TYPE_CARD_GRID, WIDGET_TYPE_MAP, WIDGET_TYPE_RELATED_ROWS].includes(this.widget.type)) {
+				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings ?? {} }
+			}
+			if (this.widget.type === WIDGET_TYPE_STAGES) {
+				return { target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings, editable: this.editable, rowId: this.routeRowId }
 			}
 			if (this.widget.type === WIDGET_TYPE_TABLES) {
 				return { nodes: this.nodes, content: this.startPageContent }
 			}
-			if (this.widget.type === WIDGET_TYPE_TABS) {
+			if (this.widget.type === WIDGET_TYPE_TABS || this.widget.type === WIDGET_TYPE_CONTAINER) {
 				return { widget: this.widget, editable: this.editable }
+			}
+			// The title shows the icon when there is one, so the label or banner does not repeat it
+			if ([WIDGET_TYPE_LABEL, WIDGET_TYPE_BANNER].includes(this.widget.type)) {
+				return { settings: this.widget.settings, editable: this.editable, icon: this.hasHeading ? null : this.widget.icon }
+			}
+			if (AGGREGATE_WIDGET_TYPES.includes(this.widget.type)) {
+				return { type: this.widget.type, target: widgetTarget(this.widget, this.nodes), settings: this.widget.settings }
 			}
 			return { settings: this.widget.settings, editable: this.editable }
 		},
@@ -330,6 +393,51 @@ export default {
 	&__unknown {
 		padding: calc(3 * var(--default-grid-baseline));
 		color: var(--color-text-maxcontrast);
+	}
+
+	&--background-primary {
+		background-color: var(--color-primary-element-light);
+		color: var(--color-primary-element-light-text);
+	}
+
+	&--background-success {
+		background-color: var(--color-success);
+		color: var(--color-success-text);
+	}
+
+	&--background-warning {
+		background-color: var(--color-warning);
+		color: var(--color-warning-text);
+	}
+
+	&--background-error {
+		background-color: var(--color-error);
+		color: var(--color-error-text);
+	}
+
+	&--background-background-dark {
+		background-color: var(--color-background-dark);
+	}
+
+	// Drawn inside the card, so a border does not change the widget's size
+	&--border-primary {
+		box-shadow: inset 0 0 0 2px var(--color-primary-element);
+	}
+
+	&--border-success {
+		box-shadow: inset 0 0 0 2px var(--color-element-success, var(--color-success));
+	}
+
+	&--border-warning {
+		box-shadow: inset 0 0 0 2px var(--color-element-warning, var(--color-warning));
+	}
+
+	&--border-error {
+		box-shadow: inset 0 0 0 2px var(--color-element-error, var(--color-error));
+	}
+
+	&--border-background-dark {
+		box-shadow: inset 0 0 0 2px var(--color-background-darker);
 	}
 }
 </style>

@@ -9,12 +9,12 @@ declare(strict_types=1);
 
 namespace OCA\Tables\UserMigration;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\BackgroundJob\ReindexTableJob;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelationMapper;
 use OCA\Tables\Db\PositionedRowCellSuper;
 use OCA\Tables\Db\RowCellDatetime;
 use OCA\Tables\Db\RowCellDatetimeMapper;
@@ -34,8 +34,9 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Model\ViewSettings;
+use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\ApplicationSettingsService;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\FavoritesService;
 use OCA\Tables\Service\MenuService;
 use OCA\Tables\Service\RowService;
@@ -70,6 +71,9 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	protected const FILE_ROW_CELL_USERGROUP = 'row_cell_usergroup.json';
 	protected const FILE_ROW_CELL_TAG = 'row_cell_tag.json';
 
+	/** The first export version whose application shares carry the rights of their recipients */
+	protected const VERSION_APPLICATION_SHARE_RIGHTS = 2;
+
 	protected const JSON_DEPTH = 512;
 	protected const JSON_OPTIONS = JSON_THROW_ON_ERROR;
 
@@ -79,9 +83,9 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ColumnMapper $columnMapper,
 		protected RowSleeveMapper $rowSleeveMapper,
 		protected ViewMapper $viewMapper,
-		protected ContextMapper $contextMapper,
+		protected ApplicationMapper $applicationMapper,
 		protected ShareMapper $shareMapper,
-		protected ContextNodeRelationMapper $contextNodeRelationMapper,
+		protected ApplicationNodeRelationMapper $contextNodeRelationMapper,
 		protected FavoritesService $favoritesService,
 		protected TableService $tableService,
 		protected RowCellNumberMapper $rowCellNumberMapper,
@@ -94,11 +98,13 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 		protected ViewService $viewService,
 		protected ColumnService $columnService,
 		protected RowService $rowService,
-		private ContextService $contextService,
+		private ApplicationService $applicationService,
 		private ShareService $shareService,
 		private MenuService $menuService,
 		private IJobList $jobList,
+		private ApplicationSettingsService $contextSettingsService,
 	) {
+		$this->version = self::VERSION_APPLICATION_SHARE_RIGHTS;
 	}
 
 	/**
@@ -135,10 +141,10 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$views = $this->getAllViewsForTableIds($tableIds);
 			$exportDestination->addFileContents(self::FILE_VIEWS, json_encode($views));
 
-			$contexts = $this->contextMapper->findAll($uid);
-			$this->contextService->addWidgetsToPages($contexts);
+			$contexts = $this->applicationService->findAll($uid);
+			$this->applicationService->addWidgetsToPages($contexts);
 			$exportDestination->addFileContents(self::FILE_CONTEXTS, json_encode(array_map(
-				fn (Context $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid)],
+				fn (Application $context): array => $context->jsonSerialize() + ['menu' => $this->menuService->export($context, $uid), 'settings' => $this->contextSettingsService->exportObjects($context->getId())],
 				$contexts,
 			)));
 			$contextIds = array_map(fn ($c) => $c->getId(), $contexts);
@@ -252,7 +258,7 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 			$views = json_decode($importSource->getFileContents(self::FILE_VIEWS), true, self::JSON_DEPTH, self::JSON_OPTIONS);
 			$viewIdMap = $this->importViews($views, $tableIdMap, $columnIdMap, $userId);
 			$uuids = ['table' => self::newIdsByUuid($tables, $tableIdMap), 'view' => self::newIdsByUuid($views, $viewIdMap)];
-			$contextIdMap = $this->importContexts($contexts, $userId, $importSource->getOriginalUid(), $tableIdMap, $viewIdMap, $uuids, $output);
+			$contextIdMap = $this->importContexts($contexts, $userId, $importSource->getOriginalUid(), $tableIdMap, $viewIdMap, $uuids, $columnIdMap, $output);
 			$this->importShares($importSource, $tableIdMap, $contextIdMap, $userId);
 
 			$this->importRowCells(
@@ -557,17 +563,18 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	 * @param array<int, int> $tableIdMap new table ids by exported id
 	 * @param array<int, int> $viewIdMap new view ids by exported id
 	 * @param array{table: array<string, list<int>>, view: array<string, list<int>>} $uuids new table and view ids by exported uuid
+	 * @param array<int, int> $columnIdMap new column ids by exported id
 	 *
 	 * @return array<int, int> new application ids by exported id
 	 */
-	private function importContexts(array $contexts, string $userId, string $originalUid, array $tableIdMap, array $viewIdMap, array $uuids, OutputInterface $output): array {
+	private function importContexts(array $contexts, string $userId, string $originalUid, array $tableIdMap, array $viewIdMap, array $uuids, array $columnIdMap, OutputInterface $output): array {
 		$contextIdMap = [];
 		foreach ($contexts as $context) {
-			if (($context['owner'] ?? null) !== $originalUid || ($context['ownerType'] ?? null) !== Application::OWNER_TYPE_USER) {
+			if (($context['owner'] ?? null) !== $originalUid || ($context['ownerType'] ?? null) !== AppInfo::OWNER_TYPE_USER) {
 				$output->writeln('Skipping application ' . ($context['id'] ?? '?') . ': the exported user did not own it.');
 				continue;
 			}
-			$contextIdMap[$context['id']] = $this->contextService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids)->getId();
+			$contextIdMap[$context['id']] = $this->applicationService->importContext($context, $userId, $tableIdMap, $viewIdMap, $uuids, $columnIdMap)->getId();
 		}
 		return $contextIdMap;
 	}
@@ -582,7 +589,15 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	 */
 	private function importShares(IImportSource $importSource, array $tableIdMap, array $contextIdMap, string $userId): void {
 		$shares = json_decode($importSource->getFileContents(self::FILE_SHARES), true, self::JSON_DEPTH, self::JSON_OPTIONS);
+		// Before share rights an application share carried no data flags and gave the four data
+		// rights. Such a share gets them, as the upgrade in place gives them; a share of an older
+		// export that carries a data flag keeps its flags, as the upgrade in place keeps them.
+		$fromBeforeShareRights = ($importSource->getMigratorVersion($this->getId()) ?? 1) < self::VERSION_APPLICATION_SHARE_RIGHTS;
 		foreach ($shares as $share) {
+			if ($fromBeforeShareRights && $share['nodeType'] === 'context') {
+				$hasDataFlag = ($share['permissionRead'] ?? false) || ($share['permissionCreate'] ?? false) || ($share['permissionUpdate'] ?? false) || ($share['permissionDelete'] ?? false);
+				$share = array_merge($share, $hasDataFlag ? [] : ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true], ['permissionManage' => false]);
+			}
 			if ($share['nodeType'] === 'table' && isset($tableIdMap[$share['nodeId']])) {
 				$this->shareService->importShare($tableIdMap[$share['nodeId']], $share, $userId);
 			} elseif ($share['nodeType'] === 'context' && isset($contextIdMap[$share['nodeId']])) {

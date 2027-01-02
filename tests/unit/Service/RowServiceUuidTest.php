@@ -42,7 +42,8 @@ class RowServiceUuidTest extends TestCase {
 			$this->createMock(ColumnsHelper::class), $this->createMock(ActivityManager::class), $this->createMock(NotificationHelper::class),
 			$this->createMock(RowVisibilityService::class), $this->createMock(RowQueryResolver::class), $this->createMock(RowObjectInputConverter::class), $this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(SearchIndexService::class),
-			$this->createMock(FormatValueValidator::class));
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
+			$this->createMock(FormatValueValidator::class), new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)));
 	}
 
 	private function row(): Row2 {
@@ -82,7 +83,8 @@ class RowServiceUuidTest extends TestCase {
 			'not a string' => [3, null],
 			'array' => [[], null],
 			'empty string' => ['', null],
-			'UUIDv4' => ['019f90c5-8576-4f0b-9b14-9bf49b2826cf', null],
+			'UUIDv4 in upper case' => ['6F1C2B0E-3D4A-4B5C-8D6E-7F8091A2B3C4', '6f1c2b0e-3d4a-4b5c-8d6e-7f8091a2b3c4'],
+			'not a UUID' => ['019f90c5-8576-7f0b-0b14-9bf49b2826cf', null],
 		];
 	}
 

@@ -1,0 +1,16 @@
+[
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a01",
+        "cells": {
+            "name": "Complaint",
+            "days": 42
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a02",
+        "cells": {
+            "name": "Permit request",
+            "days": 56
+        }
+    }
+]

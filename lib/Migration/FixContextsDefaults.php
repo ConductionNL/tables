@@ -42,6 +42,7 @@ class FixContextsDefaults implements IRepairStep {
 			return;
 		}
 
+		// a pre-migration step sees the schema of the version it upgrades from, before the 3.0 rename
 		$qb = $this->dbc->getQueryBuilder();
 		$qb->update('tables_contexts_navigation')
 			->set('display_mode', $qb->createNamedParameter(Application::NAV_ENTRY_MODE_ALL, IQueryBuilder::PARAM_INT))

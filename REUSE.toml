@@ -18,6 +18,12 @@ SPDX-FileCopyrightText = "2023 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
+path = ["screenshots/proto-*/*.png", "screenshots/proto-*/README*.md", "screenshots/proto-*/*.json", "screenshots/integration/*.png", "screenshots/integration/README.md"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
 path = ["tsconfig.json", "vendor-bin/openapi-extractor/composer.json", "playwright/e2e/ToDo list.json", "vendor-bin/openapi-extractor/composer.lock"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2024 Nextcloud GmbH and Nextcloud contributors"
@@ -132,7 +138,13 @@ SPDX-FileCopyrightText = "2024 Apple Inc."
 SPDX-License-Identifier = "LicenseRef-AppleAppStoreBadge"
 
 [[annotations]]
-path = ["lib/Formats/core-formats.json", "tests/formats/format-vectors.json"]
+path = ["templates/applications/*/files/**/*.png"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["examples/*.json", "templates/applications/**/*.json", "screenshots/proto-3438/form-1280.png", "screenshots/proto-3438/form-360.png", "lib/Formats/core-formats.json", "tests/formats/format-vectors.json", "lib/Manifest/application-manifest.v1.schema.json", "playwright/fixtures/clip-test-1.mp4", "screenshots/proto-*/*.txt", "tests/benchmark/README.md", "tests/postman/fixtures/journey.tablesapp", "tests/postman/tables-app-builder.postman_collection.json", "tests/postman/tables-app-builder.postman_environment.json", "tests/postman/use-cases.json", "tests/unit/res/manifest/*.json"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Nextcloud GmbH and Nextcloud contributors"
 SPDX-License-Identifier = "AGPL-3.0-or-later"

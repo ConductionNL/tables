@@ -43,7 +43,7 @@
     "psalm:update-baseline": "./vendor/bin/psalm.phar --update-baseline",
     "psalm:fix": "./vendor/bin/psalm.phar --no-cache --alter --issues=InvalidReturnType,InvalidNullableReturnType,MismatchingDocblockParamType,MismatchingDocblockReturnType,MissingParamType,InvalidFalsableReturnType",
     "psalm:fix:dry": "./vendor/bin/psalm.phar --no-cache --alter --issues=InvalidReturnType,InvalidNullableReturnType,MismatchingDocblockParamType,MismatchingDocblockReturnType,MissingParamType,InvalidFalsableReturnType --dry-run",
-    "openapi": "generate-spec --verbose && (npm run typescript:generate || echo 'Please manually regenerate the typescript OpenAPI models')",
+    "openapi": "generate-spec --verbose && php build/openapi-deprecate-context-routes.php openapi.json openapi-full.json && (npm run typescript:generate || echo 'Please manually regenerate the typescript OpenAPI models')",
     "rector:check": "rector --dry-run",
     "rector:fix": "rector",
     "scoper:update-deps": "./update-scoper-dependencies.sh",
@@ -70,6 +70,7 @@
     "bamarni/composer-bin-plugin": "^1.9.1",
     "symfony/uid": "^6.4.48",
     "jwadhams/json-logic-php": "^1.5.1",
+    "opis/json-schema": "^2.4",
     "webonyx/graphql-php": "^15.39"
   }
 }

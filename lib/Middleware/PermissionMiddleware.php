@@ -8,16 +8,20 @@
 namespace OCA\Tables\Middleware;
 
 use InvalidArgumentException;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Helper\ConversionHelper;
 use OCA\Tables\Middleware\Attribute\RequirePermission;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\PermissionsService;
 use OCP\AppFramework\Controller;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\ParameterOutOfRangeException;
 use OCP\AppFramework\Middleware;
 use OCP\AppFramework\OCS\OCSForbiddenException;
 use OCP\AppFramework\OCSController;
@@ -25,12 +29,15 @@ use OCP\AppFramework\Utility\IControllerMethodReflector;
 use OCP\IRequest;
 
 class PermissionMiddleware extends Middleware {
+	private const NOT_FOUND_MESSAGE = 'Not found, or you have no access to it.';
+
 	public function __construct(
 		private readonly IControllerMethodReflector $reflector,
 		private readonly PermissionsService $permissionsService,
 		private readonly IRequest $request,
 		private readonly ?string $userId,
-		private readonly ContextService $contextService,
+		private readonly ApplicationService $applicationService,
+		private readonly ColumnMapper $columnMapper,
 	) {
 	}
 
@@ -68,7 +75,13 @@ class PermissionMiddleware extends Middleware {
 		}
 		$nodeId = (int)$nodeId;
 
-		$nodeType = $attribute->getType() ?? $this->request->getParam($attribute->getTypeParam()) ?? $attribute->getTypeParam();
+		$nodeType = $attribute->getType() ?? $this->request->getParam($attribute->getTypeParam()) ?? $attribute->getTypeDefault() ?? $attribute->getTypeParam();
+		if ($attribute->getType() === 'column') {
+			// a column is checked as the table it belongs to; only a fixed type names a column,
+			// a column type sent in the request is refused below as an unknown node type
+			$nodeId = $this->tableIdOfColumn($nodeId);
+			$nodeType = AppInfo::NODE_TYPE_TABLE;
+		}
 		$isContext = false;
 		if (!is_numeric($nodeType)) {
 			if ($nodeType === 'context') {
@@ -82,7 +95,7 @@ class PermissionMiddleware extends Middleware {
 					throw new InternalError('Invalid node type');
 				}
 			}
-		} elseif (!in_array((int)$nodeType, [Application::NODE_TYPE_TABLE, Application::NODE_TYPE_VIEW], true)) {
+		} elseif (!in_array((int)$nodeType, [AppInfo::NODE_TYPE_TABLE, AppInfo::NODE_TYPE_VIEW], true)) {
 			throw new InternalError('Invalid node type');
 		}
 		$nodeType = (int)$nodeType;
@@ -100,17 +113,31 @@ class PermissionMiddleware extends Middleware {
 		}
 
 		match ($attribute->getPermission()) {
-			Application::PERMISSION_READ => true, // this is guaranteed in the pre-test ^
-			Application::PERMISSION_MANAGE => $this->assertManagePermission($isContext, $nodeType, $nodeId),
-			Application::PERMISSION_OWNER => $this->assertOwnerPermission($isContext, $nodeType, $nodeId),
-			Application::PERMISSION_CREATE => $this->assertCreatePermissions($nodeType, $nodeId),
-			Application::PERMISSION_UPDATE => $this->assertUpdatePermissions($nodeType, $nodeId),
-			Application::PERMISSION_DELETE => $this->assertDeletePermissions($nodeType, $nodeId),
-			Application::PERMISSION_ALL => $this->assertManagePermission($isContext, $nodeType, $nodeId)
+			AppInfo::PERMISSION_READ => true, // this is guaranteed in the pre-test ^
+			AppInfo::PERMISSION_MANAGE => $this->assertManagePermission($isContext, $nodeType, $nodeId),
+			AppInfo::PERMISSION_OWNER => $this->assertOwnerPermission($isContext, $nodeType, $nodeId),
+			AppInfo::PERMISSION_CREATE => $this->assertCreatePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_UPDATE => $this->assertUpdatePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_DELETE => $this->assertDeletePermissions($nodeType, $nodeId),
+			AppInfo::PERMISSION_ALL => $this->assertManagePermission($isContext, $nodeType, $nodeId)
 				&& $this->assertCreatePermissions($nodeType, $nodeId)
 				&& $this->assertUpdatePermissions($nodeType, $nodeId)
 				&& $this->assertDeletePermissions($nodeType, $nodeId),
 		};
+	}
+
+	/**
+	 * @throws NotFoundError when the column does not exist
+	 * @throws InternalError
+	 */
+	private function tableIdOfColumn(int $columnId): int {
+		try {
+			return $this->columnMapper->find($columnId)->getTableId();
+		} catch (DoesNotExistException) {
+			throw new NotFoundError();
+		} catch (MultipleObjectsReturnedException|\OCP\DB\Exception $e) {
+			throw new InternalError('Column ' . $columnId . ' could not be read', 0, $e);
+		}
 	}
 
 	/**
@@ -130,8 +157,8 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertUpdatePermissions(int $nodeType, int $nodeId): bool {
 		if (
-			($nodeType === Application::NODE_TYPE_TABLE && !$this->permissionsService->canUpdateRowsByTableId($nodeId, $this->userId))
-			|| ($nodeType === Application::NODE_TYPE_VIEW && !$this->permissionsService->canUpdateRowsByViewId($nodeId, $this->userId))
+			($nodeType === AppInfo::NODE_TYPE_TABLE && !$this->permissionsService->canUpdateRowsByTableId($nodeId, $this->userId))
+			|| ($nodeType === AppInfo::NODE_TYPE_VIEW && !$this->permissionsService->canUpdateRowsByViewId($nodeId, $this->userId))
 		) {
 			throw new PermissionError(sprintf('User %s cannot update rows on node %d (type %d)',
 				$this->userId, $nodeId, $nodeType
@@ -145,8 +172,8 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertDeletePermissions(int $nodeType, int $nodeId): bool {
 		if (
-			($nodeType === Application::NODE_TYPE_TABLE && !$this->permissionsService->canDeleteRowsByTableId($nodeId, $this->userId))
-			|| ($nodeType === Application::NODE_TYPE_VIEW && !$this->permissionsService->canDeleteRowsByViewId($nodeId, $this->userId))
+			($nodeType === AppInfo::NODE_TYPE_TABLE && !$this->permissionsService->canDeleteRowsByTableId($nodeId, $this->userId))
+			|| ($nodeType === AppInfo::NODE_TYPE_VIEW && !$this->permissionsService->canDeleteRowsByViewId($nodeId, $this->userId))
 		) {
 			throw new PermissionError(sprintf('User %s cannot delete rows on node %d (type %d)',
 				$this->userId, $nodeId, $nodeType
@@ -180,7 +207,7 @@ class PermissionMiddleware extends Middleware {
 	 */
 	private function assertOwnerPermission(bool $isContext, int $nodeType, int $nodeId): bool {
 		if ($isContext) {
-			$context = $this->contextService->findById($nodeId, $this->userId, false);
+			$context = $this->applicationService->findById($nodeId, $this->userId, false);
 			if ($context->getOwnerId() !== $this->userId) {
 				throw new PermissionError(sprintf('User %s is not the owner of context %d',
 					$this->userId, $nodeId
@@ -253,8 +280,26 @@ class PermissionMiddleware extends Middleware {
 			return new Http\DataResponse(['message' => $exception->getMessage()], Http::STATUS_FORBIDDEN);
 		}
 		if ($exception instanceof NotFoundError) {
-			return new Http\DataResponse(['message' => $exception->getMessage()], Http::STATUS_NOT_FOUND);
+			return $this->messageResponse($controller, $exception->getMessage() ?: self::NOT_FOUND_MESSAGE, Http::STATUS_NOT_FOUND);
+		}
+		if ($exception instanceof ParameterOutOfRangeException && $controller instanceof OCSController) {
+			return $this->messageResponse($controller, $exception->getMessage(), Http::STATUS_BAD_REQUEST);
 		}
 		throw $exception;
+	}
+
+	/**
+	 * A response with a message in the format the controller answers in. The OCS middleware formats
+	 * only refusals of 401 and 403, so an OCS controller gets its other refusals formatted here.
+	 */
+	private function messageResponse(Controller $controller, string $message, int $status): Http\Response {
+		$response = new Http\DataResponse(['message' => $message], $status);
+		if (!($controller instanceof OCSController)) {
+			return $response;
+		}
+		$format = $this->request->getFormat();
+		return $format !== null && $controller->isResponderRegistered($format)
+			? $controller->buildResponse($response, $format)
+			: $controller->buildResponse($response);
 	}
 }

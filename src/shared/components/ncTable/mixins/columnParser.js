@@ -15,11 +15,15 @@ import SelectionColumn from './columnsTypes/selection.js'
 import SelectionMutliColumn from './columnsTypes/selectionMulti.js'
 import TextLineColumn from './columnsTypes/textLine.js'
 import TextLinkColumn from './columnsTypes/textLink.js'
+import TextContactColumn from './columnsTypes/textContact.js'
+import TextCalendarColumn from './columnsTypes/textCalendar.js'
 import TextLongColumn from './columnsTypes/textLong.js'
 import TextRichColumn from './columnsTypes/textRich.js'
 import UsergroupColumn from './columnsTypes/usergroup.js'
 import RelationColumn from './columnsTypes/relation.js'
 import TagColumn from './columnsTypes/tag.js'
+import JsonColumn from './columnsTypes/json.js'
+import FileColumn from './columnsTypes/file.js'
 import { getFormatDefinition } from '../../../utils/formatDefinitions.js'
 
 export function parseCol(col) {
@@ -28,6 +32,8 @@ export function parseCol(col) {
 	switch (columnType) {
 	case ColumnTypes.TextLine: return new TextLineColumn(col)
 	case ColumnTypes.TextLink: return new TextLinkColumn(col)
+	case ColumnTypes.TextContact: return new TextContactColumn(col)
+	case ColumnTypes.TextCalendar: return new TextCalendarColumn(col)
 	case ColumnTypes.TextLong: return new TextLongColumn(col)
 	case ColumnTypes.TextRich: return new TextRichColumn(col)
 	case ColumnTypes.Number: return new NumberColumn(col)
@@ -42,6 +48,8 @@ export function parseCol(col) {
 	case ColumnTypes.Usergroup: return new UsergroupColumn(col)
 	case ColumnTypes.Relation: return new RelationColumn(col)
 	case ColumnTypes.Tag: return new TagColumn(col)
+	case ColumnTypes.Json: return new JsonColumn(col)
+	case ColumnTypes.File: return new FileColumn(col)
 	default: throw Error(columnType + ' is not a valid column type!')
 	}
 }

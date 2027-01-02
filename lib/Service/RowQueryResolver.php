@@ -117,6 +117,7 @@ class RowQueryResolver {
 		'selection-check' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY],
 		'usergroup' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'tag' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
+		'file' => [FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation' => [FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'relation-multi' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::IS_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
 		'array-text-line' => [FilterOperator::CONTAINS_ITEM, FilterOperator::CONTAINS, FilterOperator::DOES_NOT_CONTAIN, FilterOperator::BEGINS_WITH, FilterOperator::ENDS_WITH, FilterOperator::IS_EQUAL, FilterOperator::IS_NOT_EQUAL, FilterOperator::IS_EMPTY, FilterOperator::IS_NOT_EMPTY],
@@ -147,6 +148,11 @@ class RowQueryResolver {
 			fn (array $filter): array => $this->resolveFilter($filter, $columnsByName),
 			$query->filters,
 		);
+		foreach ($query->filterGroups as $group) {
+			foreach ($group as $condition) {
+				$this->assertConditionFits($condition['columnId'], $condition['operator'], $columnsByName);
+			}
+		}
 		$search = null;
 		if ($query->search !== null) {
 			$search = $searchTokens !== null
@@ -158,7 +164,7 @@ class RowQueryResolver {
 
 		return [
 			'columnIds' => $columnIds,
-			'filter' => $this->combineFilters($viewFilter, $requestFilters),
+			'filter' => $this->combineFilters($viewFilter, $requestFilters, $query->filterGroups),
 			'search' => $search,
 			'sort' => $query->sort === [] ? $defaultSort : $this->resolveSort($query->sort, $columnsByName),
 			'matchesNothing' => $query->search !== null && $search === null,
@@ -259,6 +265,22 @@ class RowQueryResolver {
 	}
 
 	/**
+	 * The column id a field names among the columns of a table or view, to group rows by: a
+	 * meta field, a technical name or a column id. A json column cannot be grouped by.
+	 *
+	 * @param Column[] $columns
+	 * @throws BadRequestError
+	 */
+	public function resolveField(string $field, array $columns): int {
+		$columnsByName = $this->indexColumnsByName($columns);
+		$column = $columnsByName[$field] ?? null;
+		if ($column instanceof Column && $column->getType() === Column::TYPE_JSON) {
+			throw new BadRequestError(sprintf('%s holds JSON values, which cannot be grouped by.', $field));
+		}
+		return $this->resolveColumnId($field, $columnsByName);
+	}
+
+	/**
 	 * Meta fields take precedence over technical names; a column whose technical name is a
 	 * meta field name stays reachable by its column id.
 	 *
@@ -329,6 +351,10 @@ class RowQueryResolver {
 	 */
 	private function resolveSortColumnId(string $field, array $columnsByName): int {
 		$columnId = $this->resolveColumnId($field, $columnsByName);
+		$column = $columnsByName[$field] ?? null;
+		if ($column instanceof Column && $column->getType() === Column::TYPE_JSON) {
+			throw new BadRequestError(sprintf('%s holds JSON values, which cannot be sorted on.', $field));
+		}
 		if ($columnId > 0 && $columnsByName[$columnId]->holdsList()) {
 			throw new BadRequestError(sprintf('%s holds a list and cannot be sorted by.', $field));
 		}
@@ -522,21 +548,66 @@ class RowQueryResolver {
 	 * @param list<ResolvedFilter> $requestFilters
 	 * @return list<list<ResolvedFilter>>
 	 */
-	private function combineFilters(array $viewFilter, array $requestFilters): array {
+	private function combineFilters(array $viewFilter, array $requestFilters, array $filterGroups = []): array {
 		// an empty group adds no condition, as when the view filter is read (FilterSet);
 		// combined with the request filters it would match rows outside the view
 		$viewGroups = array_values(array_filter($viewFilter, static fn ($viewGroup): bool => $viewGroup !== []));
 		if ($viewGroups === []) {
 			$viewGroups = [[]];
 		}
+		// the given groups narrow the view: a row is in one view group and in one given group
+		$givenGroups = array_values(array_filter($filterGroups, static fn (array $group): bool => $group !== []));
+		if ($givenGroups === []) {
+			$givenGroups = [[]];
+		}
 
 		$combinedGroups = [];
 		foreach ($viewGroups as $viewGroup) {
-			$group = [...array_values($viewGroup), ...$requestFilters];
-			if ($group !== []) {
-				$combinedGroups[] = $group;
+			foreach ($givenGroups as $givenGroup) {
+				$group = [...array_values($viewGroup), ...$givenGroup, ...$requestFilters];
+				if ($group !== []) {
+					$combinedGroups[] = $group;
+				}
 			}
 		}
 		return $combinedGroups;
+	}
+
+	/**
+	 * Checks a condition of a filter group: its column is a column of the table or view, or
+	 * a meta field, and its operator fits the column's type.
+	 *
+	 * @param array<array-key, Column> $columnsByName
+	 * @throws BadRequestError
+	 */
+	private function assertConditionFits(int $columnId, string $operator, array $columnsByName): void {
+		$column = $columnsByName[$columnId] ?? null;
+		if ($column === null && !isset(self::META_FIELD_TYPES[$columnId])) {
+			throw new BadRequestError(sprintf('Column %d of the filter groups is not a column of this table or view.', $columnId));
+		}
+		$typeKey = $column === null ? self::META_FIELD_TYPES[$columnId] : $this->columnTypeKey($column);
+		$filterOperator = FilterOperator::tryFrom($operator);
+		/** @var list<FilterOperator> $allowedOperators */
+		$allowedOperators = self::OPERATORS_BY_TYPE[$typeKey] ?? [];
+		if ($filterOperator === null || !in_array($filterOperator, $allowedOperators, true)) {
+			throw new BadRequestError(sprintf('%s does not support the %s operator.', $column?->getTitle() ?? (string)$columnId, $operator));
+		}
+	}
+
+	/**
+	 * Checks the conditions of filter groups against the columns of a table or view, as the
+	 * rows listing would, so a widget filter is refused when it is saved rather than when it is read.
+	 *
+	 * @param list<list<array{columnId: int, operator: string, value: mixed}>> $filterGroups
+	 * @param Column[] $columns
+	 * @throws BadRequestError
+	 */
+	public function assertFilterGroupsFit(array $filterGroups, array $columns): void {
+		$columnsByName = $this->indexColumnsByName($columns);
+		foreach ($filterGroups as $group) {
+			foreach ($group as $condition) {
+				$this->assertConditionFits((int)$condition['columnId'], (string)$condition['operator'], $columnsByName);
+			}
+		}
 	}
 }

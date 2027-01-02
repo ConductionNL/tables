@@ -7,5 +7,8 @@ phpoffice/wmf
 psr/simple-cache
 symfony/uid
 symfony/polyfill-uuid
+opis/json-schema
+opis/string
+opis/uri
 jwadhams/json-logic-php
 webonyx/graphql-php

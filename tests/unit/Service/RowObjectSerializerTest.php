@@ -31,6 +31,8 @@ class RowObjectSerializerTest extends TestCase {
 	private RowCellUsergroupMapper&MockObject $usergroupMapper;
 	private InstanceTimezone $instanceTimezone;
 	private RowObjectSerializer $serializer;
+	private \OCA\Tables\Service\ContactService&MockObject $contacts;
+	private \OCP\IUserSession&MockObject $userSession;
 	/** @var array<int, Column> */
 	private array $columns = [];
 
@@ -55,11 +57,13 @@ class RowObjectSerializerTest extends TestCase {
 		];
 		$this->rowSleeveMapper = $this->createMock(RowSleeveMapper::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->contacts = $this->createMock(\OCA\Tables\Service\ContactService::class);
+		$this->userSession = $this->createMock(\OCP\IUserSession::class);
 		$this->usergroupMapper = $this->createMock(RowCellUsergroupMapper::class);
 		$this->usergroupMapper->method('formatRowData')->willReturnCallback(
 			static fn (Column $column, array $row): array => ['id' => $row['value'], 'type' => $row['value_type'], 'displayName' => ucfirst($row['value'])],
 		);
-		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->usergroupMapper, $this->logger);
+		$this->serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->usergroupMapper, $this->logger, $this->contacts, $this->createMock(\OCA\Tables\Service\CalendarItemService::class), $this->userSession);
 	}
 
 	private function column(int $id, string $type, string $subtype, string $technicalName): Column {
@@ -117,6 +121,19 @@ class RowObjectSerializerTest extends TestCase {
 		$this->assertSame(['@self', 'name', 'meeting', 'birthday', 'website', 'project', 'is_active', 'age', 'starts_at', 'status', 'labels', 'tags', 'owners'], array_keys($object));
 		$this->assertSame('Alice', $object['name']);
 		$this->assertNull($object['age']);
+	}
+
+	public function testAContactCellReadsAsTheContactTheReaderSees(): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CONTACT, 'applicant');
+		$user = $this->createMock(\OCP\IUser::class);
+		$user->method('getUID')->willReturn('alice');
+		$this->userSession->method('getUser')->willReturn($user);
+		$contact = ['uid' => 'c-1', 'available' => true, 'displayName' => 'Jan Jansen', 'organisation' => null, 'email' => null];
+		$this->contacts->expects($this->once())->method('find')->with('alice', 'c-1')->willReturn($contact);
+
+		$object = $this->serializer->serialize($this->row([12 => 'c-1'], [12]));
+
+		$this->assertSame($contact, $object['applicant']);
 	}
 
 	public function testOnlyTheColumnsTheRowIsReadWithArePresent(): void {
@@ -198,6 +215,20 @@ class RowObjectSerializerTest extends TestCase {
 			['title' => 'Nextcloud', 'url' => 'https://nextcloud.com', 'providerId' => 'url'],
 			$this->serializer->serialize($this->row([4 => $stored]))['website'],
 		);
+	}
+
+	public function testACalendarItemBecomesTheItemAsTheReaderSeesIt(): void {
+		$this->columns[12] = $this->column(12, Column::TYPE_TEXT, Column::SUBTYPE_TEXT_CALENDAR, 'hearing');
+		$item = ['uid' => 'hearing-1', 'available' => false, 'type' => null, 'title' => null, 'start' => null, 'end' => null, 'calendar' => null];
+		$calendarItems = $this->createMock(\OCA\Tables\Service\CalendarItemService::class);
+		$calendarItems->expects($this->once())->method('find')->with('alice', 'hearing-1')->willReturn($item);
+		$user = $this->createMock(\OCP\IUser::class);
+		$user->method('getUID')->willReturn('alice');
+		$session = $this->createMock(\OCP\IUserSession::class);
+		$session->method('getUser')->willReturn($user);
+		$serializer = new RowObjectSerializer($this->rowSleeveMapper, $this->usergroupMapper, $this->logger, $this->createMock(\OCA\Tables\Service\ContactService::class), $calendarItems, $session);
+
+		$this->assertSame($item, $serializer->serialize($this->row([12 => 'hearing-1']))['hearing']);
 	}
 
 	public function testAPlainUrlBecomesALinkToThatUrl(): void {

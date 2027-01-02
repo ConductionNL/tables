@@ -64,6 +64,8 @@ import NumberStarsForm from '../../shared/components/ncTable/partials/columnType
 import NumberProgressForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/NumberProgressForm.vue'
 import TextLineForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLineForm.vue'
 import TextLinkForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLinkForm.vue'
+import TextContactForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextContactForm.vue'
+import TextCalendarForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextCalendarForm.vue'
 import TextLongForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextLongForm.vue'
 import TextRichForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TextRichForm.vue'
 import MainForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/MainForm.vue'
@@ -76,6 +78,8 @@ import DatetimeTimeForm from '../../shared/components/ncTable/partials/columnTyp
 import UsergroupForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/UsergroupForm.vue'
 import RelationForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/RelationForm.vue'
 import TagForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/TagForm.vue'
+import JsonForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/JsonForm.vue'
+import FileForm from '../../shared/components/ncTable/partials/columnTypePartials/forms/FileForm.vue'
 import { ColumnTypes } from '../../shared/components/ncTable/mixins/columnHandler.js'
 import moment from '@nextcloud/moment'
 import { mapActions } from 'pinia'
@@ -102,6 +106,8 @@ export default {
 		TextLongForm,
 		TextRichForm,
 		TextLinkForm,
+		TextContactForm,
+		TextCalendarForm,
 		MainForm,
 		SelectionForm,
 		SelectionMultiForm,
@@ -115,6 +121,8 @@ export default {
 		UsergroupForm,
 		RelationForm,
 		TagForm,
+		JsonForm,
+		FileForm,
 	},
 	props: {
 		column: {

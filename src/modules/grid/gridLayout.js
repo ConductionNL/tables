@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -12,6 +12,16 @@ export const PAGE_TYPE_GRID = 'grid'
 
 /** The page type of the start page of an application. */
 export const PAGE_TYPE_START = 'startpage'
+
+/** The page type of the page that shows the settings of an application as a form. */
+export const PAGE_TYPE_SETTINGS = 'settings'
+/** A page that shows one row of the table it is bound to. */
+export const PAGE_TYPE_DETAIL = 'detail'
+
+/** A page that creates a row of one table from a form in steps */
+export const PAGE_TYPE_FORM = 'form'
+/** A page that lists the rows of the table or view it is bound to. */
+export const PAGE_TYPE_LIST = 'list'
 
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
@@ -39,6 +49,21 @@ export const TITLE_MAX_LENGTH = 200
 
 /** Longest description of a widget, as TextHelper::DESCRIPTION_MAX_LENGTH on the server. */
 export const DESCRIPTION_MAX_LENGTH = 2000
+
+/** The theme colours a widget's background and border may take, as the server accepts them. */
+export const WIDGET_THEME_COLORS = ['primary', 'success', 'warning', 'error', 'background-dark']
+
+/**
+ * A widget style as the API takes it: the theme colours set, or null when none is.
+ *
+ * @param {{background?: string|null, border?: string|null}|null|undefined} style the style
+ * @return {{background: string|null, border: string|null}|null} the style to save
+ */
+export function widgetStyle(style) {
+	const background = WIDGET_THEME_COLORS.includes(style?.background) ? style.background : null
+	const border = WIDGET_THEME_COLORS.includes(style?.border) ? style.border : null
+	return background === null && border === null ? null : { background, border }
+}
 
 /** Blanks at either end of a text, the ones TextHelper::trim() removes on the server. */
 const EDGE_BLANKS = /^[\s\p{Z}\u0085\u200B\uFEFF]+|[\s\p{Z}\u0085\u200B\uFEFF]+$/gu
@@ -199,6 +224,9 @@ export function pageToGrid(page) {
 			nodeRelId: widget.source?.nodeRelId ?? null,
 			parentKey: widget.parentId ? 'w' + widget.parentId : null,
 			parentTab: widget.parentTab ?? null,
+			// Only managers get the groups
+			groups: widget.groups ?? null,
+			style: widgetStyle(widget.style),
 		})),
 		layout: widgets.map(widget => ({
 			widgetId: 'w' + widget.id,
@@ -286,14 +314,37 @@ export function applicationNodeOptions(nodes, tables, views) {
 }
 
 /**
+ * The tables of the application a detail page can be bound to. Views are left out: a detail
+ * page shows one row, and a row belongs to a table.
+ *
+ * @param {object} nodes the nodes of the application by relation id
+ * @param {Array} tables tables known to the store
+ * @return {Array<{id: number, label: string}>} one option per table, by relation id
+ */
+export function applicationTableOptions(nodes, tables) {
+	return Object.values(nodes ?? {}).flatMap(node => {
+		const target = nodeTarget(node)
+		if (target?.type !== 'table') {
+			return []
+		}
+		return [{ id: parseInt(node.id), label: targetTitle(target, tables, []) || '#' + target.id }]
+	})
+}
+
+/**
  * The widgets of a grid as the API saves them. A saved widget keeps its id and names the
  * node relation it shows, or null. The source never depends on the loaded widget types,
- * so a save without them keeps the tables of data widgets.
+ * so a save without them keeps the tables of data widgets. A widget carries its groups
+ * when the builder changed them from the stored page, or when it is new and has any;
+ * without them the server keeps the groups a widget has. Groups cleared by the builder
+ * are sent as null, for everyone.
  *
  * @param {{widgets: Array, layout: Array}} grid the grid
+ * @param {object|null} page the page as stored, to tell which groups changed
  * @return {Array} the widgets to save
  */
-export function gridToWidgets(grid) {
+export function gridToWidgets(grid, page = null) {
+	const storedGroups = Object.fromEntries((page?.widgets ?? []).map(widget => [widget.id, sortedGroups(widget.groups)]))
 	const positions = Object.fromEntries(grid.layout.map(item => [item.widgetId, item]))
 	const placed = grid.widgets.filter(widget => positions[widget.key])
 	const indexOfKey = Object.fromEntries(placed.map((widget, index) => [widget.key, index]))
@@ -310,9 +361,17 @@ export function gridToWidgets(grid) {
 			gridHeight,
 			settings: copy(widget.settings ?? {}),
 			source: widget.nodeRelId ? { nodeRelId: widget.nodeRelId } : null,
+			style: widgetStyle(widget.style),
 		}
 		if (widget.id) {
 			saved.id = widget.id
+		}
+		const groupsChanged = widget.id
+			? storedGroups[widget.id] !== undefined && storedGroups[widget.id] !== sortedGroups(widget.groups)
+			: (widget.groups ?? []).length > 0
+		if (groupsChanged) {
+			// an empty list would limit the widget to no group; cleared groups mean everyone
+			saved.groups = (widget.groups ?? []).length > 0 ? [...widget.groups] : null
 		}
 		if (widget.parentKey && indexOfKey[widget.parentKey] !== undefined) {
 			saved.parentIndex = indexOfKey[widget.parentKey]
@@ -350,7 +409,8 @@ export function newTabKey(tabs = []) {
 
 /**
  * Whether a required setting still needs a value, by the same rule as the server: a list of
- * tabs needs at least one tab and a title for each, any other setting a text that is not blank.
+ * tabs needs at least one tab and a title for each, a list of numbers or links at least one
+ * item, a link a target, any other setting a text that is not blank.
  *
  * @param {object} setting the schema of the setting
  * @param {Array|string|null|undefined} value its value
@@ -360,7 +420,90 @@ export function isMissingSetting(setting, value) {
 	if (setting.type === 'tabs') {
 		return !Array.isArray(value) || value.length === 0 || value.some(tab => isBlank(tab?.title))
 	}
+	if (setting.type === 'column') {
+		return !Number.isInteger(value) || value < 1
+	}
+	if (setting.type === 'table') {
+		const headers = value?.headers ?? []
+		return headers.length === 0 || headers.some(header => isBlank(header))
+	}
+	if (setting.type === 'stats' || setting.type === 'links') {
+		return !Array.isArray(value) || value.length === 0
+	}
+	if (setting.type === 'link') {
+		return !isLinkSet(value)
+	}
 	return isBlank(value)
+}
+
+/**
+ * @param {object|null|undefined} link a link setting
+ * @return {boolean} whether it names a kind and a target
+ */
+function isLinkSet(link) {
+	return !!link && typeof link === 'object' && !Array.isArray(link) && !!link.kind && !isBlank(link.target)
+}
+
+/**
+ * Whether a setting must have a value: it is required, or its `requiredWhen` names another
+ * setting that has one of the listed values, as the server checks it.
+ *
+ * @param {object} setting the schema of the setting
+ * @param {object} settings the values of every setting of the widget
+ * @param {object} schema the schema of every setting of the widget
+ * @return {boolean} whether it is required now
+ */
+export function isRequiredSetting(setting, settings, schema) {
+	if (setting.required) {
+		return true
+	}
+	const condition = setting.requiredWhen
+	if (!condition) {
+		return false
+	}
+	const other = settings?.[condition.setting] ?? schema?.[condition.setting]?.default
+	return (condition.in ?? []).includes(other)
+}
+
+/**
+ * Whether an item of a list setting misses what the server needs: each number a label of at
+ * most TITLE_MAX_LENGTH characters and a column for a calculation that is not a count, each
+ * link a label of at most TITLE_MAX_LENGTH characters and a target.
+ *
+ * @param {object} setting the schema of the setting
+ * @param {unknown} value its value
+ * @return {boolean} whether an item is incomplete
+ */
+export function hasIncompleteItem(setting, value) {
+	if (!Array.isArray(value)) {
+		return false
+	}
+	const badLabel = label => isBlank(label) || trimText(label).length > TITLE_MAX_LENGTH
+	if (setting.type === 'stats') {
+		return value.some(stat => badLabel(stat?.label) || ((stat?.aggregate ?? 'count') !== 'count' && isBlank(stat?.field)))
+	}
+	if (setting.type === 'links') {
+		return value.some(item => badLabel(item?.label) || !isLinkSet(item?.link))
+	}
+	return false
+}
+
+/**
+ * The titles of the settings a widget still needs before the server accepts it.
+ *
+ * @param {object} schema the schema of every setting of the widget type
+ * @param {object} settings the values of the settings
+ * @return {string[]} the titles of the incomplete settings
+ */
+export function missingSettings(schema, settings) {
+	const missing = []
+	for (const [name, setting] of Object.entries(schema ?? {})) {
+		const value = settings?.[name]
+		if ((isRequiredSetting(setting, settings, schema) && isMissingSetting(setting, value)) || hasIncompleteItem(setting, value)) {
+			missing.push(setting.title)
+		}
+	}
+	return missing
 }
 
 /**
@@ -430,8 +573,8 @@ export function mergeLayout(layout, levelItems) {
 }
 
 /**
- * The pages of an application in the order of its page bar: the start page, then the grid
- * pages in the order they were added.
+ * The pages of an application in the order of its page bar: the start page, then the grid,
+ * detail and list pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -440,7 +583,8 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => page.page_type === PAGE_TYPE_GRID).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_DETAIL, PAGE_TYPE_FORM, PAGE_TYPE_LIST].includes(page.page_type)).sort((a, b) => a.id - b.id),
+		...pages.filter(page => page.page_type === PAGE_TYPE_SETTINGS),
 	]
 }
 
@@ -450,6 +594,147 @@ export function contextPages(context) {
  */
 export function isStartPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_START
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it shows one row of the table it is bound to
+ */
+export function isDetailPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_DETAIL
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it lists the rows of the table or view it is bound to
+ */
+export function isListPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LIST
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it holds the settings of the application
+ */
+export function isSettingsPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_SETTINGS
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it adds a row to the table it is bound to
+ */
+export function isFormPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_FORM
+}
+
+/**
+ * The row a detail page shows.
+ *
+ * @param {object} page the detail page, as the API returns it
+ * @param {object} nodes the nodes of the application by relation id, as in context.nodes
+ * @param {string|number|undefined} rowId the row id in the route
+ * @return {{tableId: number, rowId: number}|null} the row, or null when the page is no detail
+ * page, has no table bound or the route names no row
+ */
+export function detailRowTarget(page, nodes, rowId) {
+	const target = isDetailPage(page) ? nodeTarget(page.nodeRelId ? nodes?.[page.nodeRelId] : null) : null
+	const id = parseInt(rowId)
+	if (target?.type !== 'table' || !(id > 0)) {
+		return null
+	}
+	return { tableId: target.id, rowId: id }
+}
+
+/**
+ * The detail page of an application that shows rows of a table.
+ *
+ * @param {object} context the application, with its pages and nodes
+ * @param {number} tableId the table
+ * @return {object|null} the first detail page bound to that table, as listed in the application
+ */
+export function detailPageForTable(context, tableId) {
+	return contextPages(context).find(page => {
+		if (!isDetailPage(page) || !page.node_rel_id) {
+			return false
+		}
+		const target = nodeTarget(context.nodes?.[page.node_rel_id])
+		return target?.type === 'table' && target.id === tableId
+	}) ?? null
+}
+
+/**
+ * The title of a row: the value of the column the table shows as a card title, or else of
+ * its first one-line text column, or else of its first text column. A row without one is
+ * called by its id.
+ *
+ * @param {object} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table, as parsed column objects or as the API returns them
+ * @param {number|null|undefined} titleColumnId the column the table shows as a card title
+ * @return {string} the title
+ */
+export function rowTitle(row, columns, titleColumnId) {
+	const isText = column => String(column?.type ?? '').startsWith('text')
+	const isTextLine = column => column?.type === 'text-line' || (column?.type === 'text' && column?.subtype === 'line')
+	const column = (columns ?? []).find(column => column.id === titleColumnId)
+		?? (columns ?? []).find(isTextLine)
+		?? (columns ?? []).find(isText)
+		?? null
+	const cell = column ? (row?.data ?? []).find(cell => cell?.columnId === column.id) : null
+	const value = cell && cell.value !== null && cell.value !== undefined && cell.value !== ''
+		? String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+		: ''
+	return value.trim() || t('tables', 'Row {id}', { id: row?.id })
+}
+
+/**
+ * The fields of a row as label and value, in the order of the columns.
+ *
+ * @param {object|null} row the row as api/2 returns it, with data as a list of {columnId, value}
+ * @param {Array} columns the columns of its table
+ * @return {Array<{key: string, label: string, value: string}>} one item per column
+ */
+export function rowFields(row, columns) {
+	const cells = new Map((row?.data ?? []).map(cell => [cell?.columnId, cell]))
+	return (columns ?? []).filter(column => column.id > 0).map(column => {
+		const stored = cells.get(column.id)
+		const storedEmpty = !stored || stored.value === null || stored.value === undefined || stored.value === ''
+		// A row without a cell holds the column default; for a single selection that is an option id
+		const defaultOption = storedEmpty && column.type === 'selection' && !column.subtype && /^\d+$/.test(String(column.selectionDefault ?? ''))
+			? Number(column.selectionDefault)
+			: null
+		const cell = defaultOption !== null ? { columnId: column.id, value: defaultOption } : stored
+		const empty = storedEmpty && defaultOption === null
+		return { key: 'column-' + column.id, label: column.title, value: empty ? '' : cellDisplayString(column, cell) }
+	})
+}
+
+/**
+ * @param {object} column the column of the cell
+ * @param {object} cell the cell
+ * @return {string} the cell as a reader sees it
+ */
+function cellDisplayString(column, cell) {
+	if (typeof column.getDisplayString === 'function') {
+		return column.getDisplayString(cell) ?? ''
+	}
+	return String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+}
+
+/**
+ * Who made a row and when, and who changed it last and when.
+ *
+ * @param {object|null} row the row as api/2 returns it
+ * @return {Array<{key: string, label: string, value: string}>} the metadata items
+ */
+export function rowMetadata(row) {
+	return [
+		{ key: 'id', label: t('tables', 'ID'), value: row?.id ? String(row.id) : '' },
+		{ key: 'createdBy', label: t('tables', 'Created by'), value: row?.createdBy ?? '' },
+		{ key: 'createdAt', label: t('tables', 'Created at'), value: row?.createdAt ?? '' },
+		{ key: 'lastEditBy', label: t('tables', 'Last edited by'), value: row?.lastEditBy ?? '' },
+		{ key: 'lastEditAt', label: t('tables', 'Last edited at'), value: row?.lastEditAt ?? '' },
+	]
 }
 
 /**
@@ -479,4 +764,30 @@ export function pageSlugError(name) {
 		return t('tables', 'Names like page_1 are given automatically. Choose another name.')
 	}
 	return null
+}
+
+/**
+ * @param {string[]|null|undefined} groups group ids
+ * @return {string} the ids in a stable order, to compare two lists
+ */
+function sortedGroups(groups) {
+	return JSON.stringify([...(groups ?? [])].sort())
+}
+
+/**
+ * A layout item moved or resized by one step, kept inside the grid.
+ *
+ * @param {object} item the layout item
+ * @param {{gridX?: number, gridY?: number, gridWidth?: number, gridHeight?: number}} change the step
+ * @return {object} the moved item
+ */
+export function movedItem(item, change) {
+	const gridWidth = Math.min(GRID_COLUMNS, Math.max(GRID_MIN_WIDTH, item.gridWidth + (change.gridWidth ?? 0)))
+	return {
+		...item,
+		gridWidth,
+		gridHeight: Math.max(1, item.gridHeight + (change.gridHeight ?? 0)),
+		gridX: Math.min(GRID_COLUMNS - gridWidth, Math.max(0, item.gridX + (change.gridX ?? 0))),
+		gridY: Math.max(0, item.gridY + (change.gridY ?? 0)),
+	}
 }

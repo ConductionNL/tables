@@ -7,6 +7,8 @@
 
 namespace OCA\Tables\Dto;
 
+use OCA\Tables\Db\Column as ColumnEntity;
+
 class Column {
 	public function __construct(
 		private readonly ?string $title = null,
@@ -212,5 +214,63 @@ class Column {
 
 	public function getCustomSettings(): ?string {
 		return $this->customSettings;
+	}
+
+	/**
+	 * Settings an update may clear by sending them as null.
+	 */
+	public const CLEARABLE = ['description', 'textDefault', 'textAllowedPattern', 'textMaxLength', 'numberDefault', 'numberMin', 'numberMax', 'numberDecimals', 'numberPrefix', 'numberSuffix', 'selectionDefault', 'datetimeDefault', 'usergroupDefault'];
+
+	/**
+	 * This update with every field it leaves out taken from the stored column,
+	 * so an update only changes what was sent. A clearable setting sent as null is
+	 * cleared. An empty custom settings object counts as left out. Selection options and
+	 * the selection default are kept each when only the other is sent.
+	 *
+	 * @param list<string> $sentAsNull the fields the request sent as null
+	 */
+	public function keepingUnsentFrom(ColumnEntity $column, array $sentAsNull = []): self {
+		$customSettings = $this->customSettings;
+		if ($customSettings === null || $customSettings === '[]' || $customSettings === '{}') {
+			$customSettings = $column->getCustomSettings();
+		}
+		$cleared = array_flip(array_intersect($sentAsNull, self::CLEARABLE));
+		$kept = static fn (string $field, mixed $sent, mixed $stored): mixed => $sent ?? (isset($cleared[$field]) ? null : $stored);
+		$selectionOptions = $this->selectionOptions;
+		$selectionDefault = $this->selectionDefault;
+		if ($selectionOptions !== null || $selectionDefault !== null || isset($cleared['selectionDefault'])) {
+			$selectionOptions ??= $column->getSelectionOptions();
+			$selectionDefault = $kept('selectionDefault', $selectionDefault, $column->getSelectionDefault());
+		}
+
+		return new self(
+			title: $this->title ?? $column->getTitle(),
+			technicalName: $this->technicalName ?? $column->getTechnicalName(),
+			type: $this->type,
+			subtype: $this->subtype ?? $column->getSubtype(),
+			mandatory: $this->mandatory ?? $column->getMandatory(),
+			description: $kept('description', $this->description, $column->getDescription()),
+			textDefault: $kept('textDefault', $this->textDefault, $column->getTextDefault()),
+			textAllowedPattern: $kept('textAllowedPattern', $this->textAllowedPattern, $column->getTextAllowedPattern()),
+			textMaxLength: $kept('textMaxLength', $this->textMaxLength, $column->getTextMaxLength()),
+			textUnique: $this->textUnique ?? $column->getTextUnique(),
+			numberDefault: $kept('numberDefault', $this->numberDefault, $column->getNumberDefault()),
+			numberMin: $kept('numberMin', $this->numberMin, $column->getNumberMin()),
+			numberMax: $kept('numberMax', $this->numberMax, $column->getNumberMax()),
+			numberDecimals: $kept('numberDecimals', $this->numberDecimals, $column->getNumberDecimals()),
+			numberPrefix: $kept('numberPrefix', $this->numberPrefix, $column->getNumberPrefix()),
+			numberSuffix: $kept('numberSuffix', $this->numberSuffix, $column->getNumberSuffix()),
+			selectionOptions: $selectionOptions,
+			selectionDefault: $selectionDefault,
+			datetimeDefault: $kept('datetimeDefault', $this->datetimeDefault, $column->getDatetimeDefault()),
+			usergroupDefault: $kept('usergroupDefault', $this->usergroupDefault, $column->getUsergroupDefault()),
+			usergroupMultipleItems: $this->usergroupMultipleItems ?? $column->getUsergroupMultipleItems(),
+			usergroupSelectUsers: $this->usergroupSelectUsers ?? $column->getUsergroupSelectUsers(),
+			usergroupSelectGroups: $this->usergroupSelectGroups ?? $column->getUsergroupSelectGroups(),
+			usergroupSelectTeams: $this->usergroupSelectTeams ?? $column->getUsergroupSelectTeams(),
+			showUserStatus: $this->showUserStatus ?? $column->getShowUserStatus(),
+			customSettings: $customSettings,
+			uuid: $this->uuid,
+		);
 	}
 }

@@ -9,19 +9,22 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Db;
 
-use OCA\Tables\AppInfo\Application;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextMapper;
-use OCA\Tables\Db\ContextNodeRelation;
-use OCA\Tables\Db\ContextNodeRelationMapper;
+use OCA\Tables\AppInfo\Application as AppInfo;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationMapper;
+use OCA\Tables\Db\ApplicationNodeRelation;
+use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\Page;
 use OCA\Tables\Db\PageContent;
 use OCA\Tables\Db\PageContentMapper;
 use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Helper\CircleHelper;
+use OCA\Tables\Helper\PageSidebar;
 use OCA\Tables\Helper\GroupHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCA\Tables\Model\FormConfig;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\DB\Exception;
 
 /**
@@ -30,19 +33,19 @@ use OCP\DB\Exception;
 class ContextMapperTest extends DatabaseTestCase {
 	private const OWNER = 'context-mapper-test-owner';
 
-	private ContextMapper $mapper;
-	private ContextNodeRelationMapper $nodeRelMapper;
+	private ApplicationMapper $mapper;
+	private ApplicationNodeRelationMapper $nodeRelMapper;
 	private PageMapper $pageMapper;
 	private PageContentMapper $pageContentMapper;
-	/** @var Context[] */
+	/** @var Application[] */
 	private array $contexts = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$userHelper = $this->createMock(UserHelper::class);
 		$userHelper->method('getGroupIdsForUser')->willReturn([]);
-		$this->mapper = new ContextMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
-		$this->nodeRelMapper = new ContextNodeRelationMapper($this->connectionAdapter);
+		$this->mapper = new ApplicationMapper($this->connectionAdapter, $userHelper, $this->createMock(GroupHelper::class), $this->createMock(CircleHelper::class));
+		$this->nodeRelMapper = new ApplicationNodeRelationMapper($this->connectionAdapter);
 		$this->pageMapper = new PageMapper($this->connectionAdapter);
 		$this->pageContentMapper = new PageContentMapper($this->connectionAdapter);
 	}
@@ -79,11 +82,13 @@ class ContextMapperTest extends DatabaseTestCase {
 			'title' => 'Overview',
 			'icon' => 'star',
 			'description' => 'Open work at a glance',
+			'node_rel_id' => null,
+			'settings' => null,
 		], $pages[$gridPage->getId()]);
 		$this->assertNull($pages[$startPage->getId()]['title']);
 		$this->assertSame('dashboard', $pages[$startPage->getId()]['slug']);
 		$this->assertSame([$firstContent->getId(), $secondContent->getId()], array_keys($pages[$startPage->getId()]['content']));
-		$found = array_values(array_filter($this->mapper->findAll(self::OWNER), static fn (Context $found): bool => $found->getId() === $context->getId()));
+		$found = array_values(array_filter($this->mapper->findAll(self::OWNER), static fn (Application $found): bool => $found->getId() === $context->getId()));
 		$this->assertSame($pages, $found[0]->getPages());
 		$this->assertSame([$first->getId(), $second->getId()], array_keys($this->mapper->findById($context->getId(), self::OWNER)->getNodes()));
 	}
@@ -103,13 +108,93 @@ class ContextMapperTest extends DatabaseTestCase {
 		$this->assertSame([$first->getId() => 'table_11', $second->getId() => 'table_12'], array_map(static fn (array $node): string => $node['slug'], $found->getNodes()));
 	}
 
+	public function testDetailPageNamesTheTableItIsBoundTo(): void {
+		$context = $this->createContext();
+		$table = $this->addNode($context, 13);
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$detailPage = $this->addPage($context, Page::TYPE_DETAIL, 'ticket', 'Ticket', null, null);
+		$detailPage->setNodeRelId($table->getId());
+		$this->pageMapper->update($detailPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertSame(Page::TYPE_DETAIL, $pages[$detailPage->getId()]['page_type']);
+		$this->assertSame($table->getId(), $pages[$detailPage->getId()]['node_rel_id']);
+		$this->assertSame([], $pages[$detailPage->getId()]['content']);
+	}
+
+	public function testAFormPageComesWithItsStepsAndADetailPageWithItsSidebar(): void {
+		$context = $this->createContext();
+		$table = $this->addNode($context, 14);
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$form = FormConfig::createFromInputArray(['steps' => [['title' => 'You', 'columns' => [7, 3]]], 'confirmation' => 'Thanks']);
+		$formPage = $this->addPage($context, Page::TYPE_FORM, 'request', 'Request', null, null);
+		$formPage->setFormConfig($form->toJson());
+		$this->pageMapper->update($formPage);
+		$sidebar = [['tab' => 'files', 'visible' => false, 'columnIds' => []]];
+		$detailPage = $this->addPage($context, Page::TYPE_DETAIL, 'ticket', 'Ticket', null, null);
+		$detailPage->setNodeRelId($table->getId());
+		$detailPage->setSidebar(PageSidebar::encode($sidebar));
+		$this->pageMapper->update($detailPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertSame($form->jsonSerialize(), $pages[$formPage->getId()]['form']);
+		$this->assertSame(PageSidebar::decode(PageSidebar::encode($sidebar)), $pages[$detailPage->getId()]['sidebar']);
+	}
+
+	public function testAStoredFormThatNoLongerValidatesLeavesTheApplicationReadable(): void {
+		$context = $this->createContext();
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$formPage = $this->addPage($context, Page::TYPE_FORM, 'request', 'Request', null, null);
+		$formPage->setFormConfig(json_encode(['steps' => [['columns' => [7, 7]]]]));
+		$this->pageMapper->update($formPage);
+
+		$pages = $this->mapper->findById($context->getId(), self::OWNER)->getPages();
+
+		$this->assertNull($pages[$formPage->getId()]['form']);
+		$this->assertContains($context->getId(), array_map(static fn (Application $found): int => $found->getId(), $this->mapper->findAll(self::OWNER)));
+	}
+
+	public function testEveryShareComesWithItsRights(): void {
+		$context = $this->createContext();
+		$this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
+		$qb = $this->connectionAdapter->getQueryBuilder();
+		$qb->insert('tables_shares')
+			->values([
+				'sender' => $qb->createNamedParameter(self::OWNER),
+				'receiver' => $qb->createNamedParameter('context-mapper-test-reader'),
+				'receiver_type' => $qb->createNamedParameter('user'),
+				'node_id' => $qb->createNamedParameter($context->getId(), IQueryBuilder::PARAM_INT),
+				'node_type' => $qb->createNamedParameter('context'),
+				'permission_read' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
+				'permission_create' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'permission_update' => $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL),
+				'permission_delete' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'permission_manage' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+				'created_at' => $qb->createNamedParameter('2026-01-01 00:00:00'),
+				'last_edit_at' => $qb->createNamedParameter('2026-01-01 00:00:00'),
+			])
+			->executeStatement();
+		$shareId = $qb->getLastInsertId();
+
+		try {
+			$sharing = $this->mapper->findById($context->getId(), self::OWNER)->getSharing();
+
+			$this->assertSame(['read' => true, 'create' => false, 'update' => true, 'delete' => false, 'manage' => false], $sharing[$shareId]['permissions']);
+		} finally {
+			$delete = $this->connectionAdapter->getQueryBuilder();
+			$delete->delete('tables_shares')->where($delete->expr()->eq('id', $delete->createNamedParameter($shareId, IQueryBuilder::PARAM_INT)))->executeStatement();
+		}
+	}
+
 	public function testOnlyTheStartPageIsLoadedWhenTheOtherPagesAreNotAsked(): void {
 		$context = $this->createContext();
 		$startPage = $this->addPage($context, Page::TYPE_STARTPAGE, 'dashboard', null, null, null);
 		$this->addPage($context, Page::TYPE_GRID, 'overview', 'Overview', null, null);
 
 		$this->assertSame([$startPage->getId()], array_keys($this->mapper->findById($context->getId(), self::OWNER, false)->getPages()));
-		$found = array_values(array_filter($this->mapper->findAll(self::OWNER, false), static fn (Context $found): bool => $found->getId() === $context->getId()));
+		$found = array_values(array_filter($this->mapper->findAll(self::OWNER, false), static fn (Application $found): bool => $found->getId() === $context->getId()));
 		$this->assertSame([$startPage->getId()], array_keys($found[0]->getPages()));
 	}
 
@@ -138,12 +223,12 @@ class ContextMapperTest extends DatabaseTestCase {
 		$slug = 'mapper_unique_' . bin2hex(random_bytes(4));
 		$this->createContext($slug);
 
-		$context = new Context();
+		$context = new Application();
 		$context->setName('Other owner');
 		$context->setIcon('tables');
 		$context->setDescription('');
 		$context->setOwnerId(self::OWNER . '-other');
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$context->setSlug($slug);
 		try {
 			$this->contexts[] = $this->mapper->insert($context);
@@ -153,29 +238,29 @@ class ContextMapperTest extends DatabaseTestCase {
 		}
 	}
 
-	private function createContext(?string $slug = null): Context {
-		$context = new Context();
+	private function createContext(?string $slug = null): Application {
+		$context = new Application();
 		$context->setName('Mapper test');
 		$context->setIcon('tables');
 		$context->setDescription('');
 		$context->setOwnerId(self::OWNER);
-		$context->setOwnerType(Application::OWNER_TYPE_USER);
+		$context->setOwnerType(AppInfo::OWNER_TYPE_USER);
 		$context->setSlug($slug ?? 'mapper_test_' . bin2hex(random_bytes(8)));
 		$this->contexts[] = $context = $this->mapper->insert($context);
 		return $context;
 	}
 
-	private function addNode(Context $context, int $nodeId): ContextNodeRelation {
-		$relation = new ContextNodeRelation();
+	private function addNode(Application $context, int $nodeId): ApplicationNodeRelation {
+		$relation = new ApplicationNodeRelation();
 		$relation->setContextId($context->getId());
 		$relation->setNodeId($nodeId);
-		$relation->setNodeType(Application::NODE_TYPE_TABLE);
-		$relation->setPermissions(Application::PERMISSION_READ);
+		$relation->setNodeType(AppInfo::NODE_TYPE_TABLE);
+		$relation->setPermissions(AppInfo::PERMISSION_READ);
 		$relation->setSlug('table_' . $nodeId);
 		return $this->nodeRelMapper->insert($relation);
 	}
 
-	private function addPage(Context $context, string $type, string $slug, ?string $title, ?string $icon, ?string $description): Page {
+	private function addPage(Application $context, string $type, string $slug, ?string $title, ?string $icon, ?string $description): Page {
 		$page = new Page();
 		$page->setContextId($context->getId());
 		$page->setPageType($type);
@@ -186,7 +271,7 @@ class ContextMapperTest extends DatabaseTestCase {
 		return $this->pageMapper->insert($page);
 	}
 
-	private function addContent(Page $page, ContextNodeRelation $relation, int $order): PageContent {
+	private function addContent(Page $page, ApplicationNodeRelation $relation, int $order): PageContent {
 		$content = new PageContent();
 		$content->setPageId($page->getId());
 		$content->setNodeRelId($relation->getId());

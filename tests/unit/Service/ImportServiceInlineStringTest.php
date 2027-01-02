@@ -12,6 +12,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\Row2;
 use OCA\Tables\Helper\ColumnsHelper;
+use OCA\Tables\RowAudit\RowAuditScope;
 use OCA\Tables\Service\ColumnService;
 use OCA\Tables\Service\ColumnTypes\SuperBusiness;
 use OCA\Tables\Service\ImportService;
@@ -70,6 +71,7 @@ final class ImportServiceInlineStringTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			new RowAuditScope(),
 			$this->createMock(IL10N::class),
 		);
 

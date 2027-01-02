@@ -1,10 +1,11 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 import { type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import * as fs from 'fs'
@@ -105,6 +106,33 @@ test.describe('Grid pages of an application', () => {
 		// With only one action left the menu shows it as a button of its own
 		await expect(page.getByRole('button', { name: 'Edit page details' })).toBeVisible()
 		await expect(page.locator('[data-cy="gridPageDelete"]')).toHaveCount(0)
+	})
+
+	test('A widget keeps the theme colours picked for it after a reload', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'grid style table')
+		const contextId = await createApplicationViaApi(page.request, user, 'grid style app', [table])
+		await openApplication(page, contextId)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		await pickOption(page, 'addWidgetType', 'Text')
+		await page.locator('[data-cy="widgetFieldText"] textarea').fill('Coloured note')
+		await pickOption(page, 'addWidgetStyle-background', 'Warning')
+		await pickOption(page, 'addWidgetStyle-border', 'Error')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		const widget = page.locator('[data-cy="gridWidget"]', { hasText: 'Coloured note' })
+		await expect(widget).toHaveClass(/grid-widget--background-warning/, { timeout: 30000 })
+		await expect(widget).toHaveClass(/grid-widget--border-error/)
+		const application = await getApplication(page.request, user, contextId)
+		const startPage = Object.values(application.pages as Record<string, { id: number, page_type: string }>).find(entry => entry.page_type === 'startpage')
+		const stored = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${startPage?.id}?format=json` })
+		const styles = ((await stored.json()).ocs.data.widgets as { style: unknown }[]).map(storedWidget => storedWidget.style)
+		expect(styles).toContainEqual({ background: 'warning', border: 'error' })
 	})
 
 	test('A new page holds a header and a table of the application after a reload', async ({ userPage: { page, user } }) => {
@@ -362,7 +390,7 @@ test.describe('Grid pages of an application', () => {
 		await resourceInput.fill('grid reload added table')
 		await page.getByRole('option', { name: /^grid reload added table/ }).first().click()
 		await expect(page.locator('[data-cy="contextResourceList"]')).toContainText('grid reload added table')
-		const updated = page.waitForResponse(r => r.url().includes(`/contexts/${contextId}`) && r.request().method() === 'PUT')
+		const updated = page.waitForResponse(r => r.url().includes(`/applications/${contextId}`) && r.request().method() === 'PUT')
 		await page.locator('[data-cy="editContextSubmitBtn"]').click()
 		expect((await updated).ok()).toBe(true)
 		await expect(page.getByRole('dialog', { name: 'Edit application' })).toBeHidden({ timeout: 10000 })
@@ -465,6 +493,21 @@ test.describe('Grid pages of an application', () => {
 		await expect(page.locator('[data-cy="gridPageEdit"]')).toBeFocused()
 	})
 
+	test('Escape closes the add widget dialog from a text field and writes nothing', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'grid escape table')
+		const contextId = await createApplicationViaApi(page.request, user, 'grid escape app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Escape')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await dialog.getByRole('textbox', { name: 'Title' }).fill('Not wanted')
+		await page.keyboard.press('Escape')
+		await expect(dialog).toBeHidden()
+		await expect(page.locator('[data-cy="gridWidget"]', { hasText: 'Not wanted' })).toHaveCount(0)
+	})
+
 	test('Many pages wrap in the page bar on a phone without widening the view', async ({ userPage: { page, user } }) => {
 		const table = await createTableViaApi(page.request, user, 'grid narrow table')
 		const contextId = await createApplicationViaApi(page.request, user, 'grid narrow app', [table])
@@ -476,8 +519,7 @@ test.describe('Grid pages of an application', () => {
 		await openApplication(page, contextId, `/page/${pageId}`)
 		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible()
 
-		const overflow = await page.locator('#app-content-vue').evaluate(element => element.scrollWidth - element.clientWidth)
-		expect(overflow).toBeLessThanOrEqual(0)
+		await expectNoSidewaysScroll(page)
 	})
 
 	test('Deleting a page names it as it is written', async ({ userPage: { page, user } }) => {
@@ -557,7 +599,7 @@ test.describe('Grid pages of an application', () => {
 		await expect(tablesWidget.getByRole('heading', { name: 'grid before missing table' })).toHaveCount(0)
 	})
 
-	test('Going back to the start page loads each of its tables once, without a spinner', async ({ userPage: { page, user } }) => {
+	test('Going back to the start page shows its tables from the row store, without a spinner', async ({ userPage: { page, user } }) => {
 		const table = await createTableViaApi(page.request, user, 'grid back home table')
 		const contextId = await createApplicationViaApi(page.request, user, 'grid back home app', [table])
 		const pageId = await createPageViaApi(page.request, user, contextId, 'Away')
@@ -569,9 +611,10 @@ test.describe('Grid pages of an application', () => {
 		await expect(page).toHaveURL(new RegExp(`/page/${pageId}$`))
 		await expect(page.locator('[data-cy="gridPageTitle"]')).toHaveText('Away')
 
+		// The widget read this page on the first visit; the row store answers it again without a call
 		const rowRequests: string[] = []
 		page.on('request', request => {
-			if (request.method() === 'GET' && new RegExp(`/row/table/${table}(\\?|$)`).test(request.url())) {
+			if (request.method() === 'GET' && new RegExp(`/api/2/tables/${table}/rows(\\?|$)`).test(request.url())) {
 				rowRequests.push(request.url())
 			}
 		})
@@ -579,7 +622,7 @@ test.describe('Grid pages of an application', () => {
 		await expect(tablesWidget.getByRole('heading', { name: 'grid back home table' })).toBeVisible()
 		await expect(tablesWidget.locator('.data-widget__loading')).toHaveCount(0)
 		await page.waitForTimeout(1000)
-		expect(rowRequests).toHaveLength(1)
+		expect(rowRequests).toHaveLength(0)
 	})
 
 	test('The tables widget on the start page follows the order of the application', async ({ userPage: { page, user } }) => {
@@ -668,5 +711,126 @@ test.describe('Grid pages of an application', () => {
 		await expect(rows.nth(0)).toContainText('Cherry')
 		await expect(rows.nth(1)).toContainText('Banana')
 		await expect(rows.nth(2)).toContainText('Apple')
+	})
+
+	test('A data widget reads its rows one server page at a time with one pager', async ({ userPage: { page, user } }) => {
+		test.slow()
+		const table = await createTableViaApi(page.request, user, 'grid paged table')
+		const column = await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `/index.php/apps/tables/api/1/tables/${table}/columns`,
+			data: { title: 'Name', type: 'text', subtype: 'line', mandatory: false },
+		})
+		const columnId = (await column.json()).id
+		for (let index = 1; index <= 21; index++) {
+			await ocsRequest(page.request, user, {
+				method: 'POST',
+				url: `/index.php/apps/tables/api/1/tables/${table}/rows`,
+				data: { data: { [columnId]: `Paged row ${String(index).padStart(2, '0')}` } },
+			})
+		}
+		const contextId = await createApplicationViaApi(page.request, user, 'grid paged app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Paged rows')
+		const nodeRelId = Number(Object.keys((await getApplication(page.request, user, contextId)).nodes)[0])
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'data', title: 'Paged', gridX: 0, gridY: 0, gridWidth: 12, gridHeight: 8, source: { nodeRelId }, settings: { pageSize: '10' } }] },
+		})
+
+		const firstPage = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('limit=10'))
+		await openApplication(page, contextId, `/page/${pageId}`)
+		expect((await firstPage).ok()).toBe(true)
+
+		const widget = page.locator('[data-cy="gridWidget"]')
+		const rows = widget.locator('[data-cy="customTableRow"]')
+		await expect(rows).toHaveCount(10, { timeout: 30000 })
+		const pager = widget.locator('[data-cy="dataWidgetPager"]')
+		await expect(pager).toHaveCount(1)
+		await expect(pager).toContainText('Page 1 of 3, 21 rows')
+		await expect(pager.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+		const firstRowOfPageOne = (await rows.first().innerText()).trim()
+
+		const secondPage = page.waitForResponse(r => /\/rows\?/.test(r.url()) && r.url().includes('page=2'))
+		await pager.getByRole('button', { name: 'Next page' }).click()
+		expect((await secondPage).ok()).toBe(true)
+		await expect(pager).toContainText('Page 2 of 3, 21 rows')
+		await expect(rows).toHaveCount(10)
+		await expect(rows.first()).not.toHaveText(firstRowOfPageOne)
+	})
+
+	test('A divider with a heading separates the sections of a page after a reload', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'divider table')
+		const contextId = await createApplicationViaApi(page.request, user, 'divider app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Sections')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Divider')
+		await pickOption(page, 'widgetFieldStyle', 'Line with a heading')
+		await dialog.locator('[data-cy="widgetFieldHeading"] input').fill('Contacts')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
+		await expect(page.getByRole('separator', { name: 'Contacts' })).toBeVisible()
+	})
+
+	test('A label shows its text once, without a widget title', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'label table')
+		const contextId = await createApplicationViaApi(page.request, user, 'label app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Labels')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Label')
+		await dialog.locator('[data-cy="widgetFieldText"] input').fill('Open cases')
+		await pickOption(page, 'widgetFieldSize', 'Large')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		await expect(page.locator('.label-widget--large')).toHaveText('Open cases', { timeout: 30000 })
+		await expect(page.getByText('Open cases')).toHaveCount(1)
+	})
+
+	test('A banner shows as a note card with its link', async ({ userPage: { page, user } }) => {
+		const table = await createTableViaApi(page.request, user, 'banner table')
+		const contextId = await createApplicationViaApi(page.request, user, 'banner app', [table])
+		const pageId = await createPageViaApi(page.request, user, contextId, 'Notices')
+		await openApplication(page, contextId, `/page/${pageId}`)
+
+		await page.locator('[data-cy="gridPageEdit"]').click()
+		await page.locator('[data-cy="gridPageAddWidget"]').click()
+		const dialog = page.locator('[data-cy="addWidgetModal"]')
+		await pickOption(page, 'addWidgetType', 'Banner')
+		await dialog.locator('[data-cy="widgetFieldHeading"] input').fill('Closed on Friday')
+		await pickOption(page, 'widgetFieldVariant', 'Warning')
+		await dialog.locator('[data-cy="widgetFieldLinkLabel"] input').fill('Opening hours')
+		await dialog.locator('[data-cy="widgetFieldLinkUrl"] input').fill('https://example.org/hours')
+		await page.locator('[data-cy="addWidgetSubmit"]').click()
+		await expect(dialog).toBeHidden()
+
+		const saved = page.waitForResponse(r => /\/pages\/\d+/.test(r.url()) && r.request().method() === 'PATCH')
+		await page.locator('[data-cy="gridPageSave"]').click()
+		expect((await saved).ok()).toBe(true)
+
+		await page.reload()
+		const banner = page.locator('.banner-widget')
+		await expect(banner.getByText('Closed on Friday')).toBeVisible({ timeout: 30000 })
+		await expect(banner.getByRole('link', { name: 'Opening hours' })).toHaveAttribute('href', 'https://example.org/hours')
 	})
 })

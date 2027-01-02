@@ -1,0 +1,81 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "plan": {
+        "tables": [
+          {
+            "slug": "customer-projects",
+            "action": "change",
+            "changed": [],
+            "columns": [
+              {
+                "technicalName": "task",
+                "action": "keep",
+                "changed": []
+              },
+              {
+                "technicalName": "description",
+                "action": "keep",
+                "changed": []
+              },
+              {
+                "technicalName": "target",
+                "action": "keep",
+                "changed": []
+              },
+              {
+                "technicalName": "progress",
+                "action": "keep",
+                "changed": []
+              },
+              {
+                "technicalName": "proofed",
+                "action": "keep",
+                "changed": []
+              },
+              {
+                "technicalName": "budget",
+                "action": "change",
+                "changed": [
+                  "settings"
+                ]
+              },
+              {
+                "technicalName": "comments",
+                "action": "absent",
+                "changed": []
+              }
+            ],
+            "views": []
+          }
+        ],
+        "pages": [
+          {
+            "slug": "dashboard",
+            "action": "keep",
+            "changed": []
+          }
+        ],
+        "menu": [
+          {
+            "target": {
+              "page": "dashboard"
+            },
+            "action": "keep",
+            "changed": []
+          }
+        ],
+        "relations": []
+      },
+      "tables": {
+        "customer-projects": 1
+      },
+      "menuSkipped": []
+    }
+  }
+}

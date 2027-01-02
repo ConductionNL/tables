@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Controller;
 
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Controller\ContextController;
 use OCA\Tables\Errors\BadRequestError;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\ContextService;
 use OCA\Tables\Service\TableService;
 use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
@@ -26,12 +26,12 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class ContextControllerSlugTest extends TestCase {
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private IDBConnection&MockObject $db;
 	private ContextController $controller;
 
 	protected function setUp(): void {
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->controller = new ContextController(
 			$this->createMock(IRequest::class),
@@ -57,7 +57,7 @@ class ContextControllerSlugTest extends TestCase {
 		$this->contextService->expects($this->never())->method('create');
 
 		$response = $this->controller->create('CRM', 'equalizer', '', [
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'slug' => 42],
+			['id' => 5, 'type' => AppInfo::NODE_TYPE_TABLE, 'slug' => 42],
 		]);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
@@ -67,7 +67,7 @@ class ContextControllerSlugTest extends TestCase {
 		$this->contextService->expects($this->never())->method('update');
 
 		$response = $this->controller->update(7, null, null, null, [
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'order' => 10, 'slug' => ['customers']],
+			['id' => 5, 'type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => AppInfo::PERMISSION_READ, 'order' => 10, 'slug' => ['customers']],
 		]);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
@@ -77,7 +77,7 @@ class ContextControllerSlugTest extends TestCase {
 		$this->contextService->expects($this->never())->method('create');
 
 		$response = $this->controller->create('CRM', 'equalizer', '', [
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'slug' => 'Bad-Slug'],
+			['id' => 5, 'type' => AppInfo::NODE_TYPE_TABLE, 'slug' => 'Bad-Slug'],
 		]);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
@@ -88,7 +88,7 @@ class ContextControllerSlugTest extends TestCase {
 		$this->contextService->expects($this->never())->method('update');
 
 		$response = $this->controller->update(7, null, null, null, [
-			['id' => 5, 'type' => Application::NODE_TYPE_TABLE, 'permissions' => Application::PERMISSION_READ, 'slug' => str_repeat('a', 201)],
+			['id' => 5, 'type' => AppInfo::NODE_TYPE_TABLE, 'permissions' => AppInfo::PERMISSION_READ, 'slug' => str_repeat('a', 201)],
 		]);
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());

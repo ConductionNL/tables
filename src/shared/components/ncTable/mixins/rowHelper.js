@@ -8,6 +8,7 @@ import { ALLOWED_PROTOCOLS } from '../../../constants.ts'
 import Moment from '@nextcloud/moment'
 import { translate as t } from '@nextcloud/l10n'
 import { findFormatFailure } from '../../../utils/formatValidation.js'
+import { isValidJsonText } from '../../../utils/jsonText.js'
 
 export default {
 	methods: {
@@ -98,10 +99,10 @@ export default {
 			return (!!value || value === 0) || hasDefaultValue
 		},
 
-		checkMandatoryFields(row) {
+		checkMandatoryFields(row, columns = this.columns) {
 			let mandatoryFieldsEmpty = false
-			if (!this.columns) return false
-			this.columns.forEach(col => {
+			if (!columns) return false
+			columns.forEach(col => {
 				if (this.isMandatory(col)) {
 					const validValue = this.isValueValidForColumn(row[col.id], col)
 					mandatoryFieldsEmpty = mandatoryFieldsEmpty || !validValue
@@ -132,7 +133,18 @@ export default {
 		},
 
 		hasFormatErrors(row) {
-			return (this.columns ?? []).some(col => this.formatErrorFor(col, row[col.id]) !== null)
+			return (this.columns ?? []).some(col => this.formatErrorFor(col, row[col.id]) !== null || this.isInvalidJsonValue(col, row[col.id]))
+		},
+
+		/**
+		 * Whether a json cell holds text that is not JSON; its form shows the error itself.
+		 *
+		 * @param {object} column the column of the cell
+		 * @param {unknown} value the cell value
+		 * @return {boolean}
+		 */
+		isInvalidJsonValue(column, value) {
+			return column?.type === ColumnTypes.Json && typeof value === 'string' && !isValidJsonText(value)
 		},
 
 		isValidUrlProtocol(value) {

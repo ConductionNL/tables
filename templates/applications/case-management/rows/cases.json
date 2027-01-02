@@ -1,0 +1,74 @@
+[
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b01",
+        "cells": {
+            "title": "Noise from the night shop on Kerkstraat",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a01",
+            "deadline": "2027-01-20",
+            "status": 1
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b02",
+        "cells": {
+            "title": "Pavement broken in front of number 12",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a01",
+            "deadline": "2027-01-08",
+            "status": 2
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b03",
+        "cells": {
+            "title": "Missed waste collection in the north district",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a01",
+            "deadline": "2026-12-18",
+            "status": 3
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b04",
+        "cells": {
+            "title": "Unfriendly treatment at the service desk",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a01",
+            "deadline": "2027-02-03",
+            "status": 1
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b05",
+        "cells": {
+            "title": "Terrace permit for Café De Brug",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a02",
+            "deadline": "2027-02-14",
+            "status": 2
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b06",
+        "cells": {
+            "title": "Building permit for a dormer window",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a02",
+            "deadline": "2027-02-25",
+            "status": 1
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b07",
+        "cells": {
+            "title": "Event permit for the spring market",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a02",
+            "deadline": "2027-01-30",
+            "status": 2
+        }
+    },
+    {
+        "uuid": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0b08",
+        "cells": {
+            "title": "Parking permit for a care provider",
+            "case_type": "019b6a2e-5c00-7a10-8a4e-7c2b1e8f0a02",
+            "deadline": "2026-12-22",
+            "status": 3
+        }
+    }
+]

@@ -89,6 +89,8 @@ describe('AddWidget', () => {
 				description: 'Read this first',
 				settings: { heading: 'Projects', textAlign: 'start' },
 				nodeRelId: null,
+				groups: null,
+				style: null,
 			})
 		})
 	})
@@ -103,6 +105,34 @@ describe('AddWidget', () => {
 		cy.get('@wrapper').then(wrapper => {
 			expect(wrapper.emitted('submit')[0][0]).to.deep.include({ icon: 'star', description: 'About', settings: { heading: 'Old', textAlign: 'start' } })
 		})
+	})
+
+	it('sends only the settings the type of a configured widget knows', () => {
+		mountDialog({ editingWidget: { key: 'w1', id: 1, type: 'header', title: 'Hi', settings: { heading: 'Old', retired: 'x' }, nodeRelId: null } })
+
+		cy.get('[data-cy="addWidgetSubmit"]').click()
+		cy.get('@wrapper').then(wrapper => {
+			expect(wrapper.emitted('submit')[0][0].settings).to.deep.equal({ heading: 'Old', textAlign: 'start' })
+		})
+	})
+
+	it('picks a background and border from the theme colours and keeps them when configuring', () => {
+		mountDialog({ editingWidget: { key: 'w1', id: 1, type: 'header', title: 'Hi', settings: { heading: 'Old' }, nodeRelId: null, style: { background: 'warning', border: null } } })
+
+		cy.get('[data-cy="addWidgetStyle-background"] .vs__selected').should('contain.text', 'Warning')
+		cy.get('[data-cy="addWidgetStyle-border"] input').click()
+		cy.get('.vs__dropdown-menu li[role="option"]').should('have.length', 5)
+		cy.get('.vs__dropdown-menu li[role="option"]').contains('Error').click()
+		cy.get('[data-cy="addWidgetSubmit"]').click()
+		cy.get('@wrapper').then(wrapper => {
+			expect(wrapper.emitted('submit')[0][0].style).to.deep.equal({ background: 'warning', border: 'error' })
+		})
+	})
+
+	it('saves with a checkmark button', () => {
+		mountDialog()
+
+		cy.get('[data-cy="addWidgetSubmit"] .check-icon').should('exist')
 	})
 
 	it('asks for a table or view of the application for a data widget', () => {

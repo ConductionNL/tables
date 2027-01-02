@@ -60,7 +60,9 @@ class RowServiceFindReadableRowsTest extends TestCase {
 			$this->createMock(RowObjectInputConverter::class),
 			$this->createMock(\OCA\Tables\Service\TagService::class),
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
+			$this->createMock(\OCA\Tables\Service\RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 		);
 	}
 

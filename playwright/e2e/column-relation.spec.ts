@@ -67,8 +67,7 @@ test.describe('Test column relation', () => {
 
 		// configure the relation to point at the source table and use 'Name' as label
 		const targetColumnsResponse = page.waitForResponse(
-			r => r.url().includes('/apps/tables/api/1/tables/')
-				&& r.url().includes('/columns')
+			r => r.url().includes('/apps/tables/api/2/columns/table/')
 				&& r.request().method() === 'GET',
 		)
 		await selectFromVueDropdown(page, 'Select target', sourceTableTitle)
@@ -122,8 +121,7 @@ test.describe('Test column relation', () => {
 		await page.locator('.vs__dropdown-menu .multiSelectOptionLabel').filter({ hasText: 'Relation' }).click()
 
 		const targetColumnsResponse = page.waitForResponse(
-			r => r.url().includes('/apps/tables/api/1/tables/')
-				&& r.url().includes('/columns')
+			r => r.url().includes('/apps/tables/api/2/columns/table/')
 				&& r.request().method() === 'GET',
 		)
 		await selectFromVueDropdown(page, 'Select target', contextSourceTitle)

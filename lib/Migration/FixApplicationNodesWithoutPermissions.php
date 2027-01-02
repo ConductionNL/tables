@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Tables\Migration;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\ApplicationTables;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\Migration\IOutput;
@@ -33,7 +34,7 @@ class FixApplicationNodesWithoutPermissions implements IRepairStep {
 
 	public function run(IOutput $output): void {
 		$qb = $this->dbc->getQueryBuilder();
-		$fixed = $qb->update('tables_contexts_rel_context_node')
+		$fixed = $qb->update(ApplicationTables::NODE_RELATION)
 			->set('permissions', $qb->createNamedParameter(Application::PERMISSION_READ, IQueryBuilder::PARAM_INT))
 			->where($qb->expr()->eq('permissions', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
 			->executeStatement();

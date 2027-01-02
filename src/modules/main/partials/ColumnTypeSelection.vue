@@ -13,6 +13,8 @@
 			<div class="icon-label-container">
 				<TextLongIcon v-if="props.id === 'text'" />
 				<LinkIcon v-if="props.id === 'text-link'" />
+				<ContactIcon v-if="props.id === 'text-contact'" />
+				<CalendarIcon v-if="props.id === 'text-calendar'" />
 				<CounterIcon v-if="props.id === 'number'" />
 				<StarIcon v-if="props.id === 'number-stars'" />
 				<ProgressIcon v-if="props.id === 'number-progress'" />
@@ -21,6 +23,8 @@
 				<ContactsIcon v-if="props.id === 'usergroup'" />
 				<RelationIcon v-if="props.id === 'relation'" />
 				<TagIcon v-if="props.id === 'tag'" />
+				<JsonIcon v-if="props.id === 'json'" />
+				<FileIcon v-if="props.id === 'file'" />
 				<div class="multiSelectOptionLabel">
 					{{ props.label }}
 				</div>
@@ -29,6 +33,8 @@
 		<template #selected-option="props">
 			<TextLongIcon v-if="props.id === 'text'" />
 			<LinkIcon v-if="props.id === 'text-link'" />
+			<ContactIcon v-if="props.id === 'text-contact'" />
+			<CalendarIcon v-if="props.id === 'text-calendar'" />
 			<CounterIcon v-if="props.id === 'number'" />
 			<StarIcon v-if="props.id === 'number-stars'" />
 			<ProgressIcon v-if="props.id === 'number-progress'" />
@@ -37,6 +43,8 @@
 			<ContactsIcon v-if="props.id === 'usergroup'" />
 			<RelationIcon v-if="props.id === 'relation'" />
 			<TagIcon v-if="props.id === 'tag'" />
+			<JsonIcon v-if="props.id === 'json'" />
+			<FileIcon v-if="props.id === 'file'" />
 			<div class="multiSelectOptionLabel">
 				{{ props.label }}
 			</div>
@@ -48,6 +56,8 @@
 import '@nextcloud/dialogs/style.css'
 import TextLongIcon from 'vue-material-design-icons/TextLong.vue'
 import LinkIcon from 'vue-material-design-icons/Link.vue'
+import ContactIcon from 'vue-material-design-icons/CardAccountDetailsOutline.vue'
+import CalendarIcon from 'vue-material-design-icons/CalendarOutline.vue'
 import CounterIcon from 'vue-material-design-icons/Counter.vue'
 import StarIcon from 'vue-material-design-icons/StarOutline.vue'
 import ProgressIcon from 'vue-material-design-icons/ArrowRightThin.vue'
@@ -56,6 +66,8 @@ import DatetimeIcon from 'vue-material-design-icons/ClipboardTextClockOutline.vu
 import ContactsIcon from 'vue-material-design-icons/ContactsOutline.vue'
 import RelationIcon from 'vue-material-design-icons/LinkVariant.vue'
 import TagIcon from 'vue-material-design-icons/TagOutline.vue'
+import JsonIcon from 'vue-material-design-icons/CodeJson.vue'
+import FileIcon from 'vue-material-design-icons/FileOutline.vue'
 import { NcSelect } from '@nextcloud/vue'
 
 export default {
@@ -66,11 +78,15 @@ export default {
 		ProgressIcon,
 		CounterIcon,
 		LinkIcon,
+		ContactIcon,
+		CalendarIcon,
 		TextLongIcon,
 		NcSelect,
 		ContactsIcon,
 		RelationIcon,
 		TagIcon,
+		JsonIcon,
+		FileIcon,
 	},
 	props: {
 		columnId: {
@@ -88,6 +104,8 @@ export default {
 			typeOptions: [
 				{ id: 'text', label: t('tables', 'Text') },
 				{ id: 'text-link', label: t('tables', 'Link') },
+				{ id: 'text-contact', label: t('tables', 'Contact') },
+				{ id: 'text-calendar', label: t('tables', 'Calendar item') },
 
 				{ id: 'number', label: t('tables', 'Number') },
 				{ id: 'number-stars', label: t('tables', 'Stars rating') },
@@ -99,6 +117,8 @@ export default {
 				{ id: 'usergroup', label: t('tables', 'Users and groups') },
 				{ id: 'relation', label: t('tables', 'Relation') },
 				{ id: 'tag', label: t('tables', 'Tags') },
+				{ id: 'json', label: t('tables', 'JSON') },
+				{ id: 'file', label: t('tables', 'File') },
 			],
 		}
 	},
@@ -125,7 +145,7 @@ export default {
 				const type = this.type
 				let subtype = this.subtype
 
-				if (type === 'text' && subtype !== 'link') {
+				if (type === 'text' && !['link', 'contact', 'calendar'].includes(subtype)) {
 					subtype = null
 				}
 

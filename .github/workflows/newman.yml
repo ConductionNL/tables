@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Newman journeys
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+      - stable*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: newman-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  APP_NAME: tables
+
+jobs:
+  newman:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        server-versions: ['stable35']
+        php-versions: ['8.4']
+        databases: ['pgsql']
+
+    name: newman-php${{ matrix.php-versions }}-${{ matrix.databases }}-${{ matrix.server-versions }}
+
+    services:
+      postgres:
+        image: ghcr.io/nextcloud/continuous-integration-postgres-14:latest # zizmor: ignore[unpinned-images]
+        ports:
+          - 4445:5432/tcp
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: rootpassword
+          POSTGRES_DB: nextcloud
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 2s --health-retries 5
+
+    steps:
+      - name: Checkout server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          repository: nextcloud/server
+          ref: ${{ matrix.server-versions }}
+
+      - name: Checkout app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: apps/${{ env.APP_NAME }}
+
+      - name: Set up php ${{ matrix.php-versions }}
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: ${{ matrix.php-versions }}
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, xmlreader, zip, zlib, apcu, pgsql, pdo_pgsql
+          ini-values:
+            apc.enable_cli=on
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: apps/${{ env.APP_NAME }}/package.json
+
+      - name: Set up dependencies
+        working-directory: apps/${{ env.APP_NAME }}
+        run: |
+          composer i --no-dev
+          npm ci --ignore-scripts
+
+      - name: Set up Nextcloud
+        run: |
+          mkdir data
+          ./occ maintenance:install --verbose --database=${{ matrix.databases }} --database-name=nextcloud --database-host=127.0.0.1 --database-port=4445 --database-user=root --database-pass=rootpassword --admin-user admin --admin-pass admin
+          ./occ config:system:set hashing_default_password --value=true --type=boolean
+          ./occ config:system:set memcache.local --value="\\OC\\Memcache\\APCu"
+          ./occ config:system:set memcache.distributed --value="\\OC\\Memcache\\APCu"
+          ./occ app:disable password_policy || true
+          ./occ app:enable --force ${{ env.APP_NAME }}
+          PHP_CLI_SERVER_WORKERS=3 php -S localhost:8080 &
+
+      - name: Create the accounts and their app passwords
+        run: |
+          ./occ group:add casework
+          for user in builder casework-user reader outsider; do
+            OC_PASS="Journey-$(openssl rand -hex 12)" ./occ user:add --password-from-env "$user"
+          done
+          ./occ group:adduser casework casework-user
+          for pair in BUILDER:builder USER:casework-user READER:reader OUTSIDER:outsider; do
+            role=${pair%%:*}
+            user=${pair#*:}
+            token=$(./occ user:auth-tokens:add --name=newman "$user" </dev/null 2>/dev/null | tail -n 1)
+            echo "::add-mask::$token"
+            echo "TABLES_${role}_USER=$user" >> "$GITHUB_ENV"
+            echo "TABLES_${role}_TOKEN=$token" >> "$GITHUB_ENV"
+          done
+
+      - name: Run the Newman journeys
+        working-directory: apps/${{ env.APP_NAME }}
+        env:
+          TABLES_BASE_URL: http://localhost:8080
+          TABLES_USER_GROUP: casework
+        run: npm run test:newman
+
+      - name: Print logs
+        if: always()
+        run: |
+          cat data/nextcloud.log
+
+  summary:
+    permissions:
+      contents: none
+    runs-on: ubuntu-latest-low
+    needs: newman
+
+    if: always()
+
+    name: newman-summary
+
+    steps:
+      - name: Summary status
+        run: if ${{ needs.newman.result != 'success' }}; then exit 1; fi

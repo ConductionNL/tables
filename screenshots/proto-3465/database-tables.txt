@@ -1,0 +1,10 @@
+oc_tables_applications_application rows=5
+oc_tables_applications_menu_item rows=9
+oc_tables_applications_navigation rows=1
+oc_tables_applications_page rows=5
+oc_tables_applications_page_content rows=7
+oc_tables_applications_rel_application_node rows=7
+oc_tables_applications_widget rows=5
+migration 3000Date20261219040000
+migration 3000Date20261218100000
+migration 3000Date20261218000000

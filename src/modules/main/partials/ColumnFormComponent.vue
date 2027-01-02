@@ -11,6 +11,8 @@
 import TextLineForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLineForm.vue'
 import TextLongForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLongForm.vue'
 import TextLinkForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextLinkForm.vue'
+import TextContactForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextContactForm.vue'
+import TextCalendarForm from '../../../shared/components/ncTable/partials/rowTypePartials/TextCalendarForm.vue'
 import NumberForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberForm.vue'
 import NumberStarsForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberStarsForm.vue'
 import NumberProgressForm from '../../../shared/components/ncTable/partials/rowTypePartials/NumberProgressForm.vue'
@@ -24,6 +26,8 @@ import TextRichForm from '../../../shared/components/ncTable/partials/rowTypePar
 import UsergroupForm from '../../../shared/components/ncTable/partials/rowTypePartials/UsergroupForm.vue'
 import RelationForm from '../../../shared/components/ncTable/partials/rowTypePartials/RelationForm.vue'
 import TagForm from '../../../shared/components/ncTable/partials/rowTypePartials/TagForm.vue'
+import JsonForm from '../../../shared/components/ncTable/partials/rowTypePartials/JsonForm.vue'
+import FileForm from '../../../shared/components/ncTable/partials/rowTypePartials/FileForm.vue'
 
 export default {
 	name: 'ColumnFormComponent',
@@ -34,6 +38,8 @@ export default {
 		TextLineForm,
 		TextLongForm,
 		TextLinkForm,
+		TextContactForm,
+		TextCalendarForm,
 		TextRichForm,
 		NumberForm,
 		NumberStarsForm,
@@ -44,6 +50,8 @@ export default {
 		UsergroupForm,
 		RelationForm,
 		TagForm,
+		JsonForm,
+		FileForm,
 	},
 	props: {
 		column: {

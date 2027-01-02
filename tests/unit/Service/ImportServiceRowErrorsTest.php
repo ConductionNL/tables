@@ -170,6 +170,7 @@ class ImportServiceRowErrorsTest extends TestCase {
 			$this->createMock(IFilenameValidator::class),
 			$appDataFactory,
 			$this->createMock(AuditLogServiceInterface::class),
+			new \OCA\Tables\RowAudit\RowAuditScope(),
 			$l10n,
 		);
 	}

@@ -75,6 +75,9 @@ class ApiPublicColumnsController extends ACommonColumnsOCSController {
 
 		try {
 			$share = $this->shareService->findByToken($shareToken);
+			if (!$share->isOfTableOrView()) {
+				throw new NotFoundError('No table or view is shared with this token');
+			}
 			$columns = $this->getColumnsFromTableOrView($share->getNodeType(), $share->getNodeId(), '');
 
 			$formattedTableColumns = $this->service->formatColumnsForPublicShare($columns);

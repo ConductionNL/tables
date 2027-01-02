@@ -1,0 +1,499 @@
+{
+    "format": "nextcloud-tables-application",
+    "formatVersion": 1,
+    "application": {
+        "slug": "asset_management",
+        "name": "Asset management",
+        "icon": "apps",
+        "description": "Keep track of equipment, where it is and who has it."
+    },
+    "tables": [
+        {
+            "slug": "locations",
+            "title": "Locations",
+            "emoji": "📍",
+            "description": "Buildings and rooms.",
+            "columns": [
+                {
+                    "technicalName": "name",
+                    "title": "Name",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": true,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "address",
+                    "title": "Address",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "latitude",
+                    "title": "Latitude",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "In decimal degrees, for the map.",
+                    "settings": {
+                        "numberMin": -90,
+                        "numberMax": 90,
+                        "numberDecimals": 6
+                    }
+                },
+                {
+                    "technicalName": "longitude",
+                    "title": "Longitude",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "In decimal degrees, for the map.",
+                    "settings": {
+                        "numberMin": -180,
+                        "numberMax": 180,
+                        "numberDecimals": 6
+                    }
+                }
+            ],
+            "views": []
+        },
+        {
+            "slug": "assets",
+            "title": "Assets",
+            "emoji": "💻",
+            "description": "One row per item.",
+            "columns": [
+                {
+                    "technicalName": "name",
+                    "title": "Name",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": true,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "serial",
+                    "title": "Serial number",
+                    "type": "text",
+                    "subtype": "line",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "textUnique": false
+                    }
+                },
+                {
+                    "technicalName": "holder",
+                    "title": "Held by",
+                    "type": "usergroup",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "usergroupMultipleItems": false,
+                        "usergroupSelectUsers": true,
+                        "usergroupSelectGroups": false,
+                        "usergroupSelectTeams": false,
+                        "showUserStatus": false
+                    }
+                },
+                {
+                    "technicalName": "purchased",
+                    "title": "Purchased on",
+                    "type": "datetime",
+                    "subtype": "date",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {}
+                },
+                {
+                    "technicalName": "value",
+                    "title": "Value",
+                    "type": "number",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {
+                        "numberDecimals": 2,
+                        "numberPrefix": "€"
+                    }
+                },
+                {
+                    "technicalName": "photo",
+                    "title": "Photo",
+                    "type": "file",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "A picture of the asset, shown on its card.",
+                    "settings": {}
+                },
+                {
+                    "technicalName": "documents",
+                    "title": "Documents",
+                    "type": "file",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "Manuals, invoices and warranties of the asset.",
+                    "settings": {}
+                },
+                {
+                    "technicalName": "category",
+                    "title": "Category",
+                    "type": "selection",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "The kind of asset, used to total the value per category.",
+                    "settings": {
+                        "selectionOptions": [
+                            {
+                                "id": 1,
+                                "label": "Laptop",
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2314ed88ba"
+                            },
+                            {
+                                "id": 2,
+                                "label": "Phone",
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315325926"
+                            },
+                            {
+                                "id": 3,
+                                "label": "Furniture",
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315a07969"
+                            },
+                            {
+                                "id": 4,
+                                "label": "Vehicle",
+                                "uuid": "01a2c6ff-385e-7255-ac88-1a2315fbc89b"
+                            }
+                        ],
+                        "selectionDefault": "null"
+                    }
+                },
+                {
+                    "technicalName": "location",
+                    "title": "Location",
+                    "type": "relation",
+                    "subtype": "",
+                    "mandatory": false,
+                    "description": "",
+                    "settings": {},
+                    "relation": {
+                        "type": "table",
+                        "target": {
+                            "table": "locations"
+                        },
+                        "labelColumn": "name"
+                    }
+                }
+            ],
+            "views": []
+        }
+    ],
+    "dependencies": [],
+    "nodes": [
+        {
+            "type": "table",
+            "table": "locations",
+            "permissions": 1
+        },
+        {
+            "type": "table",
+            "table": "assets",
+            "permissions": 1
+        }
+    ],
+    "pages": [
+        {
+            "slug": "dashboard",
+            "type": "startpage",
+            "title": "Home",
+            "icon": "home",
+            "description": null,
+            "widgets": [
+                {
+                    "type": "header",
+                    "title": null,
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 2
+                    },
+                    "settings": {
+                        "color": "primary",
+                        "heading": "Assets",
+                        "subheading": "What the organisation owns, where it is and who holds it.",
+                        "textAlign": "start"
+                    },
+                    "source": null
+                },
+                {
+                    "type": "stat",
+                    "title": "Total value",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 2,
+                        "width": 3,
+                        "height": 2
+                    },
+                    "settings": {
+                        "aggregate": "sum",
+                        "field": "value",
+                        "filter": [],
+                        "pageFilter": "ignore"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                },
+                {
+                    "type": "cardgrid",
+                    "title": "Assets",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {
+                        "imageField": "photo",
+                        "pageSize": "10",
+                        "sort": "",
+                        "subtitleField": "serial",
+                        "titleField": "name"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                },
+                {
+                    "type": "chart",
+                    "title": "Value per category",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 12,
+                        "width": 6,
+                        "height": 5
+                    },
+                    "settings": {
+                        "aggregate": "sum",
+                        "bucket": "none",
+                        "chartType": "bar",
+                        "field": "value",
+                        "filter": [],
+                        "groupBy": "category",
+                        "pageFilter": "ignore"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                },
+                {
+                    "type": "map",
+                    "title": "Locations",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 6,
+                        "y": 12,
+                        "width": 6,
+                        "height": 5
+                    },
+                    "settings": {
+                        "geojsonField": "",
+                        "geometry": "points",
+                        "latitudeField": "latitude",
+                        "longitudeField": "longitude",
+                        "titleField": "name"
+                    },
+                    "source": {
+                        "table": "locations"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "asset",
+            "type": "detail",
+            "title": "Asset",
+            "icon": null,
+            "description": "One asset with its photo, location, holder and documents.",
+            "source": {
+                "table": "assets"
+            },
+            "sidebar": null,
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Asset",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 8
+                    },
+                    "settings": {
+                        "pageSize": "50",
+                        "titleField": ""
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                }
+            ]
+        },
+        {
+            "slug": "new_asset",
+            "type": "form",
+            "title": "New asset",
+            "icon": null,
+            "description": "Register an asset.",
+            "source": {
+                "table": "assets"
+            },
+            "form": {
+                "steps": [
+                    {
+                        "title": "The asset",
+                        "columns": [
+                            "name",
+                            "serial",
+                            "category",
+                            "value",
+                            "purchased"
+                        ]
+                    },
+                    {
+                        "title": "Where it is",
+                        "columns": [
+                            "location",
+                            "holder"
+                        ]
+                    },
+                    {
+                        "title": "Photo and documents",
+                        "columns": [
+                            "photo",
+                            "documents"
+                        ]
+                    }
+                ],
+                "afterSubmit": "open",
+                "confirmation": null
+            },
+            "widgets": []
+        },
+        {
+            "slug": "location",
+            "type": "detail",
+            "title": "Location",
+            "icon": null,
+            "description": "One location with its address and every asset kept there.",
+            "source": {
+                "table": "locations"
+            },
+            "sidebar": null,
+            "widgets": [
+                {
+                    "type": "data",
+                    "title": "Location",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 0,
+                        "width": 12,
+                        "height": 4
+                    },
+                    "settings": {
+                        "pageSize": "50",
+                        "titleField": ""
+                    },
+                    "source": {
+                        "table": "locations"
+                    }
+                },
+                {
+                    "type": "relatedrows",
+                    "title": "Assets here",
+                    "icon": null,
+                    "description": null,
+                    "layout": {
+                        "x": 0,
+                        "y": 4,
+                        "width": 12,
+                        "height": 6
+                    },
+                    "settings": {
+                        "direction": "in",
+                        "relationField": "location",
+                        "titleField": "name"
+                    },
+                    "source": {
+                        "table": "assets"
+                    }
+                }
+            ]
+        }
+    ],
+    "menu": [
+        {
+            "parent": null,
+            "title": "Home",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "dashboard"
+            }
+        },
+        {
+            "parent": null,
+            "title": "New asset",
+            "icon": null,
+            "description": null,
+            "target": {
+                "page": "new_asset"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "assets"
+            }
+        },
+        {
+            "parent": null,
+            "title": null,
+            "icon": null,
+            "description": null,
+            "target": {
+                "table": "locations"
+            }
+        }
+    ],
+    "links": []
+}

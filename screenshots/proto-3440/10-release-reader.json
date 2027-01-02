@@ -1,0 +1,10 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "failure",
+      "statuscode": 403,
+      "message": "User reader cannot update rows on node 1 (type 0)"
+    },
+    "data": []
+  }
+}

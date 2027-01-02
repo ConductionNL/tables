@@ -64,8 +64,14 @@
 
 				<NcAppNavigationCaption :name="t('tables', 'Applications')">
 					<template #actions>
-						<NcActionButton :aria-label="t('tables', 'Create application')" icon="icon-add" data-cy="createContextIcon"
-							@click.prevent="createContext" />
+						<NcActionButton :aria-label="t('tables', 'Create application')" icon="icon-add" data-cy="createContextIcon" :close-after-click="true"
+							@click.prevent="createContext">
+							{{ t('tables', 'Create application') }}
+						</NcActionButton>
+						<NcActionButton :aria-label="t('tables', 'Import an application')" icon="icon-upload" data-cy="importApplicationFileIcon" :close-after-click="true"
+							@click.prevent="importApplicationFile">
+							{{ t('tables', 'Import an application') }}
+						</NcActionButton>
 					</template>
 				</NcAppNavigationCaption>
 
@@ -210,6 +216,9 @@ export default {
 		},
 		createContext() {
 			emit('tables:context:create')
+		},
+		importApplicationFile() {
+			emit('tables:context:import-file')
 		},
 		closeNav() {
 			if (window.innerWidth < 960) {

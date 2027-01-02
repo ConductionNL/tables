@@ -21,10 +21,10 @@
 					</template>
 				</NcButton>
 				<div class="searchAndFilter">
-					<SearchForm :columns="columns" :search-string="getSearchString"
+					<SearchForm :columns="columns" :search-string="getSearchString" :element-title="elementTitle"
 						@set-search-string="str => $emit('set-search-string', str)" />
 				</div>
-				<PaginationBlock :rows="rows" :element-id="elementId" :is-view="isView" />
+				<PaginationBlock v-if="config.showPagination !== false" :rows="rows" :element-id="elementId" :is-view="isView" />
 			</div>
 
 			<NcActions v-if="showLayoutToggle"
@@ -60,7 +60,12 @@
 
 			<div v-if="selectedRows.length > 0" class="selected-rows-option">
 				<div style="padding: 10px; color: var(--color-text-maxcontrast);">
-					{{ n('tables', '%n selected row', '%n selected rows', selectedRows.length, {}) }}
+					<template v-if="config.showPagination === false">
+						{{ n('tables', '%n selected row on this page', '%n selected rows on this page', selectedRows.length, {}) }}
+					</template>
+					<template v-else>
+						{{ n('tables', '%n selected row', '%n selected rows', selectedRows.length, {}) }}
+					</template>
 				</div>
 				<NcActions type="secondary" :force-name="true" :inline="showFullOptions ? 2 : 0">
 					<NcActionButton close-after-click data-cy="exportSelectedBtn" @click="exportSelected">
@@ -110,6 +115,8 @@ import ViewGalleryOutline from 'vue-material-design-icons/ViewGalleryOutline.vue
 import { CARD_LAYOUTS, LAYOUT_GALLERY, LAYOUT_TABLE, LAYOUT_TILES } from '../../../constants.ts'
 import { resolveLayout } from '../../../utils/viewSetting.js'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
+import { mapState } from 'pinia'
+import { useTablesStore } from '../../../../store/store.js'
 
 export default {
 	name: 'Options',
@@ -130,6 +137,10 @@ export default {
 	},
 
 	mixins: [viewportHelper],
+
+	inject: {
+		serverPaging: { default: false },
+	},
 
 	props: {
 		selectedRows: {
@@ -196,6 +207,11 @@ export default {
 	},
 
 	computed: {
+		...mapState(useTablesStore, ['getTable', 'getView']),
+		elementTitle() {
+			const element = this.isView ? this.getView(this.elementId) : this.getTable(this.elementId)
+			return element?.title ?? ''
+		},
 		LAYOUT_TABLE: () => LAYOUT_TABLE,
 		LAYOUT_TILES: () => LAYOUT_TILES,
 		LAYOUT_GALLERY: () => LAYOUT_GALLERY,
@@ -266,7 +282,8 @@ export default {
 			this.optionsDivWidth = this.$el?.offsetWidth
 		},
 		exportFiltered() {
-			this.$emit('download-filtered-csv', this.rows)
+			// Under server paging the page holds only part of the matching rows, which the server reads
+			this.$emit('download-filtered-csv', this.serverPaging ? null : this.rows)
 		},
 		exportSelected() {
 			this.$emit('download-filtered-csv', this.getSelectedRows)

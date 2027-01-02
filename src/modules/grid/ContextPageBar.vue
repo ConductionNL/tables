@@ -24,9 +24,11 @@
 				<span class="context-page-bar__tab-icon" aria-hidden="true">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					<HomeOutline v-else-if="page.page_type === PAGE_TYPE_START" :size="20" />
+					<CogOutline v-else-if="page.page_type === PAGE_TYPE_SETTINGS" :size="20" />
 					<ViewDashboardOutline v-else :size="20" />
 				</span>
 				<span class="context-page-bar__tab-title">{{ pageTitle(page) }}</span>
+				<LimitedMarker :groups="page.groups ?? null" />
 			</button>
 		</div>
 		<NcButton v-if="canManage" variant="tertiary" data-cy="contextPageAdd" @click="$emit('add-page')">
@@ -40,11 +42,13 @@
 
 <script>
 import { NcButton } from '@nextcloud/vue'
+import CogOutline from 'vue-material-design-icons/CogOutline.vue'
 import HomeOutline from 'vue-material-design-icons/HomeOutline.vue'
 import Plus from 'vue-material-design-icons/Plus.vue'
 import ViewDashboardOutline from 'vue-material-design-icons/ViewDashboardOutline.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
-import { PAGE_TYPE_START, contextPages, pageTabId, pageTitle } from './gridLayout.js'
+import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
+import { PAGE_TYPE_SETTINGS, PAGE_TYPE_START, contextPages, isDetailPage, pageTabId, pageTitle } from './gridLayout.js'
 import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js'
 
 /**
@@ -55,7 +59,9 @@ import { eventTabIndex, rovingTabTarget } from '../../shared/utils/rovingTabs.js
 export default {
 	name: 'ContextPageBar',
 	components: {
+		CogOutline,
 		HomeOutline,
+		LimitedMarker,
 		NamedIcon,
 		NcButton,
 		Plus,
@@ -84,13 +90,15 @@ export default {
 	emits: ['select', 'add-page'],
 	data() {
 		return {
+			PAGE_TYPE_SETTINGS,
 			PAGE_TYPE_START,
 			focusedPageId: null,
 		}
 	},
 	computed: {
+		// A detail page shows one row, so it has no tab of its own until a row has opened it
 		pages() {
-			return contextPages(this.context)
+			return contextPages(this.context).filter(page => !isDetailPage(page) || page.id === this.selectedPageId)
 		},
 		// The tab in the tab order: the one last moved to with the keyboard, else the selected one
 		focusPageId() {
@@ -219,6 +227,27 @@ export default {
 			.context-page-bar__tab-title {
 				font-weight: var(--font-weight-element, bold);
 			}
+		}
+	}
+}
+
+// On a phone the tabs stay on one line and scroll, instead of wrapping over half the screen
+@media only screen and (max-width: 512px) {
+	.context-page-bar {
+		flex-wrap: nowrap;
+		margin-inline-start: 0;
+		max-width: 100%;
+
+		&__tabs {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: thin;
+		}
+
+		&__tab {
+			flex: 0 0 auto;
+			flex-direction: row;
+			padding-inline: calc(2 * var(--default-grid-baseline));
 		}
 	}
 }

@@ -9,17 +9,20 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Service\ValueObject;
 
+/**
+ * A share to create. A permission flag the request did not send is null and reads as false.
+ */
 class ShareCreate {
 	public function __construct(
 		private readonly int $nodeId,
 		private readonly string $nodeType,
 		private readonly string $receiver,
 		private readonly string $receiverType,
-		private readonly bool $permissionRead,
-		private readonly bool $permissionCreate,
-		private readonly bool $permissionUpdate,
-		private readonly bool $permissionDelete,
-		private readonly bool $permissionManage,
+		private readonly ?bool $permissionRead,
+		private readonly ?bool $permissionCreate,
+		private readonly ?bool $permissionUpdate,
+		private readonly ?bool $permissionDelete,
+		private readonly ?bool $permissionManage,
 		private readonly int $displayMode,
 		private readonly ?string $password = null,
 		private ?ShareToken $shareToken = null,
@@ -43,23 +46,33 @@ class ShareCreate {
 	}
 
 	public function getPermissionRead(): bool {
-		return $this->permissionRead;
+		return $this->permissionRead ?? false;
 	}
 
 	public function getPermissionCreate(): bool {
-		return $this->permissionCreate;
+		return $this->permissionCreate ?? false;
 	}
 
 	public function getPermissionUpdate(): bool {
-		return $this->permissionUpdate;
+		return $this->permissionUpdate ?? false;
 	}
 
 	public function getPermissionDelete(): bool {
-		return $this->permissionDelete;
+		return $this->permissionDelete ?? false;
+	}
+
+	/**
+	 * Whether the request sent any of the four data flags (read, create, update, delete)
+	 */
+	public function hasDataPermissionFlags(): bool {
+		return $this->permissionRead !== null
+			|| $this->permissionCreate !== null
+			|| $this->permissionUpdate !== null
+			|| $this->permissionDelete !== null;
 	}
 
 	public function getPermissionManage(): bool {
-		return $this->permissionManage;
+		return $this->permissionManage ?? false;
 	}
 
 	public function getDisplayMode(): int {

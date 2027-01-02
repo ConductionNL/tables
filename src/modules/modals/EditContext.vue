@@ -53,7 +53,10 @@
 						{{ t('tables', 'I really want to delete this application!') }}
 					</NcButton>
 					<div class="right-additional-button">
-						<NcButton v-if="ownsContext(localContext)" data-cy="transferContextSubmitBtn"
+						<NcButton data-cy="saveContextAsTemplateBtn" :disabled="savingTemplate" @click="saveAsTemplate">
+							{{ t('tables', 'Save as template') }}
+						</NcButton>
+						<NcButton v-if="canManageContext(localContext)" data-cy="transferContextSubmitBtn"
 							@click="actionTransfer">
 							{{ t('tables', 'Transfer application') }}
 						</NcButton>
@@ -79,8 +82,11 @@ import { NODE_TYPE_TABLE, NODE_TYPE_VIEW, PERMISSION_READ, PERMISSION_CREATE, PE
 import svgHelper from '../../shared/components/ncIconPicker/mixins/svgHelper.js'
 import permissionBitmask from '../../shared/components/ncContextResource/mixins/permissionBitmask.js'
 import { emit } from '@nextcloud/event-bus'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { useTablesStore } from '../../store/store.js'
+import { rightsForPermissions } from '../../shared/utils/shareRights.js'
 
 export default {
 	name: 'EditContext',
@@ -108,6 +114,7 @@ export default {
 	],
 	data() {
 		return {
+			savingTemplate: false,
 			title: '',
 			icon: {
 				name: 'equalizer',
@@ -152,6 +159,19 @@ export default {
 	},
 	methods: {
 		...mapActions(useTablesStore, ['updateContext', 'removeContext']),
+		async saveAsTemplate() {
+			// a template copies the stored application, so it takes the stored name, not a title still being edited
+			const name = this.localContext.name
+			this.savingTemplate = true
+			try {
+				await axios.post(generateOcsUrl('/apps/tables/api/2/applications/{contextId}/templates', { contextId: this.contextId }), { name })
+				showSuccess(t('tables', 'Saved "{name}" as a template', { name }))
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not save the application as a template'))
+			} finally {
+				this.savingTemplate = false
+			}
+		},
 		async setIcon(iconName) {
 			this.icon.name = iconName
 			this.icon.svg = await this.getContextIcon(iconName)
@@ -226,6 +246,7 @@ export default {
 					icon: share.receiver_type === 'user' ? 'icon-user' : 'icon-group',
 					isUser: share.receiver_type === 'user',
 					key: share.receiver_type + '-' + share.receiver,
+					rights: rightsForPermissions(share.permissions),
 				}
 			})
 			return receivers

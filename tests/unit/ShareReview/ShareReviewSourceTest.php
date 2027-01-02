@@ -9,7 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\ShareReview;
 
-use OCA\Tables\Db\ContextMapper;
+use OCA\Tables\Db\ApplicationMapper;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
@@ -43,7 +43,7 @@ final class ShareReviewSourceTest extends TestCase {
 		$this->shareMapper = $this->createMock(ShareMapper::class);
 		$this->tableMapper = $this->createMock(TableMapper::class);
 		$this->viewMapper = $this->createMock(ViewMapper::class);
-		$this->contextMapper = $this->createMock(ContextMapper::class);
+		$this->contextMapper = $this->createMock(ApplicationMapper::class);
 		$this->l10n = $this->createMock(IL10N::class);
 		$this->l10n->method('t')->willReturnCallback(fn (string $text, array $params = []) => vsprintf($text, $params));
 		$this->logger = $this->createMock(LoggerInterface::class);
@@ -384,6 +384,39 @@ final class ShareReviewSourceTest extends TestCase {
 			$this->permissionIds($permissions)
 		);
 		$this->assertSame('Manage', $permissions[4]->displayName);
+	}
+
+	public function testAnApplicationShareListsItsDataRightsAndNeverManage(): void {
+		$this->stubShareRows([$this->makeShareRow([
+			'node_type' => 'context',
+			'node_id' => 99,
+			'permission_read' => 1,
+			'permission_create' => 0,
+			'permission_update' => 1,
+			'permission_delete' => 0,
+			'permission_manage' => 1,
+		])]);
+		$this->stubNameMappers(contextNames: [99 => 'A']);
+
+		$this->assertSame(
+			[ShareReviewSource::PERMISSION_READ, ShareReviewSource::PERMISSION_UPDATE],
+			$this->permissionIds($this->source->getShares()[0]->permissions)
+		);
+	}
+
+	public function testAnApplicationShareWithoutDataRightsListsNoPermission(): void {
+		$this->stubShareRows([$this->makeShareRow([
+			'node_type' => 'context',
+			'node_id' => 99,
+			'permission_read' => 0,
+			'permission_create' => 0,
+			'permission_update' => 0,
+			'permission_delete' => 0,
+			'permission_manage' => 1,
+		])]);
+		$this->stubNameMappers(contextNames: [99 => 'A']);
+
+		$this->assertSame([], $this->permissionIds($this->source->getShares()[0]->permissions));
 	}
 
 	public function testPermissionIdentifiers(): void {

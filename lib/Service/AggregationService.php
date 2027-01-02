@@ -84,14 +84,15 @@ class AggregationService {
 	 * after checking that the user can read them.
 	 *
 	 * @param mixed $filter as the filter parameter of the rows listing
+	 * @param mixed $filterGroups as the filterGroups parameter of the rows listing
 	 * @throws BadRequestError
 	 * @throws InternalError
 	 * @throws NotFoundError
 	 * @throws PermissionError
 	 */
-	public function resolveTarget(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId): AggregateTarget {
+	public function resolveTarget(?int $tableId, ?int $viewId, mixed $filter, ?string $search, string $userId, mixed $filterGroups = null): AggregateTarget {
 		try {
-			$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter);
+			$query = RowListQuery::createFromRequest(null, null, null, null, $search, null, $filter, null, $filterGroups);
 		} catch (\InvalidArgumentException $e) {
 			throw new BadRequestError($e->getMessage());
 		}

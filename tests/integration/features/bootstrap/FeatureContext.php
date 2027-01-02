@@ -520,7 +520,7 @@ class FeatureContext implements Context {
 		$resource = fopen('php://temp', 'rb+');
 		foreach ($node->getRows() as $row) {
 			$fields = array_map(fn ($cell) => str_replace('{rowId}', $this->rowId, $cell), $row);
-			fputcsv($resource, $fields);
+			fputcsv($resource, $fields, escape: '\\');
 		}
 
 		rewind($resource);
@@ -2623,9 +2623,9 @@ class FeatureContext implements Context {
 		Assert::assertCount(1, $newContext['pages'], 'Page count does not match');
 		Assert::assertCount(count($nodes), $newContext['pages'][array_key_first($newContext['pages'])]['content'], 'Page content count does not match');
 
-		foreach ($newContext['nodes'] as $i => $newNode) {
-			Assert::assertSame($newNode['nodeId'], $nodes[$i]['id']);
-			Assert::assertSame($newNode['nodeType'], $nodes[$i]['type']);
+		foreach (array_values($newContext['nodes']) as $i => $newNode) {
+			Assert::assertSame($newNode['node_id'], $nodes[$i]['id']);
+			Assert::assertSame($newNode['node_type'], $nodes[$i]['type']);
 			Assert::assertSame($newNode['permissions'], $nodes[$i]['permissions']);
 		}
 	}
@@ -3291,21 +3291,17 @@ class FeatureContext implements Context {
 
 		$contextData = $this->getDataFromResponse($this->response)['ocs']['data'];
 		Assert::assertEquals(200, $this->response->getStatusCode());
+		// the rights the user's own share of the application gives
+		$ownShare = array_values(array_filter(
+			$contextData['sharing'] ?? [],
+			static fn (array $share): bool => $share['receiver_type'] === 'user' && $share['receiver'] === $user,
+		))[0] ?? null;
+		Assert::assertNotNull($ownShare, 'The application lists no share with ' . $user);
 
 		foreach ($table->getRows() as $row) {
 			$permissionName = $row[0];
 			$expectedValue = (int)$row[1];
-
-			$permissionField = match ($permissionName) {
-				'read' => 'permissionRead',
-				'create' => 'permissionCreate',
-				'update' => 'permissionUpdate',
-				'delete' => 'permissionDelete',
-				'manage' => 'permissionManage',
-				default => throw new \InvalidArgumentException("Unknown permission: $permissionName"),
-			};
-
-			Assert::assertEquals($expectedValue, (int)($contextData['onSharePermissions'][$permissionField] ?? 0), "Permission $permissionName mismatch");
+			Assert::assertEquals($expectedValue, (int)($ownShare['permissions'][$permissionName] ?? 0), "Permission $permissionName mismatch");
 		}
 	}
 

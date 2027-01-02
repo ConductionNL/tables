@@ -9,12 +9,50 @@
 		data-cy="createContextModal"
 		@closing="actionCancel">
 		<div class="modal__content">
+			<div v-if="appTemplates.length > 0 || examples.length > 0" class="row space-T" data-cy="createContextTemplates">
+				<div class="col-2 block space-R space-B">
+					<NcTile
+						:title="t('tables', 'Empty application')"
+						:body="t('tables', 'Start without tables or pages.')"
+						:active="templateId === null && exampleSlug === null"
+						:tabbable="true"
+						@set-template="chooseEmpty" />
+				</div>
+				<div v-for="template in appTemplates" :key="template.id" class="col-2 block space-R space-B">
+					<NcTile
+						:title="template.name"
+						:body="templateBody(template)"
+						:active="templateId === template.id"
+						:tabbable="true"
+						data-cy="createContextTemplate"
+						@set-template="chooseTemplate(template)" />
+					<NcButton v-if="ownsTemplate(template)"
+						variant="tertiary"
+						:aria-label="t('tables', 'Delete template {name}', { name: template.name })"
+						:disabled="deletingTemplateId === template.id"
+						data-cy="createContextTemplateDelete"
+						@click="deleteTemplate(template)">
+						<template #icon>
+							<DeleteOutline :size="20" />
+						</template>
+					</NcButton>
+				</div>
+				<div v-for="example in examples" :key="'example-' + example.slug" class="col-2 block space-R space-B">
+					<NcTile
+						:title="example.name"
+						:body="example.description || t('tables', 'Example application with its tables, pages and example rows.')"
+						:active="exampleSlug === example.slug"
+						:tabbable="true"
+						data-cy="createContextExample"
+						@set-template="chooseExample(example)" />
+				</div>
+			</div>
 			<div class="row space-T">
 				<div class="col-4 mandatory">
 					{{ t('tables', 'Title') }}
 				</div>
 				<div class="col-4 content-emoji">
-					<NcIconPicker :close-on-select="true" @select="setIcon">
+					<NcIconPicker v-if="!fromTemplate" :close-on-select="true" @select="setIcon">
 						<NcButton
 							type="tertiary"
 							:aria-label="t('tables', 'Select icon for the application')"
@@ -29,20 +67,20 @@
 						:placeholder="t('tables', 'Title of the new application')" @input="titleChangedManually">
 				</div>
 			</div>
-			<div class="col-4 row space-T">
+			<div v-if="!fromTemplate" class="col-4 row space-T">
 				<div class="col-4">
 					{{ t('tables', 'Description') }}
 				</div>
 				<input v-model="description" type="text" data-cy="createContextDes"
 					:placeholder="t('tables', 'Description of the new application')">
 			</div>
-			<div class="col-4 row space-T">
+			<div v-if="!fromTemplate" class="col-4 row space-T">
 				<div class="col-4">
 					{{ t('tables', 'Resources') }}
 				</div>
 				<NcContextResource v-model:resources="resources" v-model:receivers="receivers" />
 			</div>
-			<div class="row space-T">
+			<div v-if="!fromTemplate" class="row space-T">
 				<div data-cy="createContextShowInNavSwitch">
 					<NcActionCheckbox :model-value="showInNavigationDefault" @change="changeDisplayMode">
 						{{ t('tables', 'Show in app list') }}
@@ -65,7 +103,12 @@
 
 <script>
 import { NcDialog, NcButton, NcIconSvgWrapper, NcActionCheckbox } from '@nextcloud/vue'
-import { showError } from '@nextcloud/dialogs'
+import { showError, showSuccess } from '@nextcloud/dialogs'
+import DeleteOutline from 'vue-material-design-icons/TrashCanOutline.vue'
+import displayError from '../../shared/utils/displayError.js'
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
+import NcTile from '../../shared/components/ncTile/NcTile.vue'
 import '@nextcloud/dialogs/style.css'
 import NcContextResource from '../../shared/components/ncContextResource/NcContextResource.vue'
 import NcIconPicker from '../../shared/components/ncIconPicker/NcIconPicker.vue'
@@ -73,18 +116,21 @@ import svgHelper from '../../shared/components/ncIconPicker/mixins/svgHelper.js'
 import permissionBitmask from '../../shared/components/ncContextResource/mixins/permissionBitmask.js'
 import { getCurrentUser } from '@nextcloud/auth'
 import { NAV_ENTRY_MODE } from '../../shared/constants.ts'
+import { createThenLoad } from '../../shared/utils/createThenLoad.js'
 import { useTablesStore } from '../../store/store.js'
 import { mapActions } from 'pinia'
 
 export default {
 	name: 'CreateContext',
 	components: {
+		DeleteOutline,
 		NcDialog,
 		NcIconPicker,
 		NcButton,
 		NcIconSvgWrapper,
 		NcContextResource,
 		NcActionCheckbox,
+		NcTile,
 	},
 	mixins: [svgHelper, permissionBitmask],
 	props: {
@@ -109,7 +155,19 @@ export default {
 			resources: [],
 			receivers: [],
 			showInNavigationDefault: false,
+			appTemplates: [],
+			deletingTemplateId: null,
+			templateId: null,
+			// the shipped example applications, and the one chosen
+			examples: [],
+			exampleSlug: null,
 		}
+	},
+	computed: {
+		/** an application made from a template or an example takes its icon, description and display from it */
+		fromTemplate() {
+			return this.templateId !== null || this.exampleSlug !== null
+		},
 	},
 	watch: {
 		title() {
@@ -122,13 +180,22 @@ export default {
 			// every time when the modal opens chose a new icon
 			this.setIcon(this.randomIcon())
 			// this.$nextTick(() => this.$refs.titleInput?.focus())
+			if (this.showModal) {
+				this.loadAppTemplates()
+			}
 		},
 	},
 	async mounted() {
 		await this.setIcon(this.randomIcon())
 	},
 	methods: {
-		...mapActions(useTablesStore, ['insertNewContext']),
+		...mapActions(useTablesStore, ['insertNewContext', 'loadContext']),
+		templateBody(template) {
+			if (template.hasRows) {
+				return t('tables', 'Template with its tables, pages, menu and rows.')
+			}
+			return template.instanceWide ? t('tables', 'Template for everyone, with its tables, pages and menu.') : t('tables', 'Template with its tables, pages and menu.')
+		},
 		titleChangedManually() {
 			this.customTitleChosen = true
 		},
@@ -145,7 +212,9 @@ export default {
 				showError(t('tables', 'Cannot create new application. Title is missing.'))
 				this.errorTitle = true
 			} else {
-				const newContextId = await this.sendNewContextToBE()
+				const newContextId = this.exampleSlug !== null
+					? await this.createFromExample()
+					: (this.templateId === null ? await this.sendNewContextToBE() : await this.createFromTemplate())
 				if (newContextId) {
 					await this.$router.push('/application/' + newContextId)
 					this.actionCancel()
@@ -187,6 +256,73 @@ export default {
 				showError(t('tables', 'Could not create new application'))
 			}
 		},
+		async loadAppTemplates() {
+			try {
+				this.appTemplates = (await axios.get(generateOcsUrl('/apps/tables/api/2/templates'))).data.ocs.data
+			} catch (e) {
+				this.appTemplates = []
+			}
+			try {
+				this.examples = (await axios.get(generateOcsUrl('/apps/tables/api/2/application-templates'))).data.ocs.data ?? []
+			} catch (e) {
+				this.examples = []
+			}
+		},
+		chooseEmpty() {
+			this.templateId = null
+			this.exampleSlug = null
+		},
+		ownsTemplate(template) {
+			return template.ownerId === getCurrentUser()?.uid
+		},
+		async deleteTemplate(template) {
+			this.deletingTemplateId = template.id
+			try {
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/templates/{templateId}', { templateId: template.id }))
+				this.appTemplates = this.appTemplates.filter(candidate => candidate.id !== template.id)
+				if (this.templateId === template.id) {
+					this.chooseEmpty()
+				}
+				showSuccess(t('tables', 'Deleted template "{name}"', { name: template.name }))
+			} catch (e) {
+				displayError(e, t('tables', 'Could not delete the template.'))
+			} finally {
+				this.deletingTemplateId = null
+			}
+		},
+		chooseTemplate(template) {
+			this.templateId = template.id
+			this.exampleSlug = null
+		},
+		chooseExample(example) {
+			this.templateId = null
+			this.exampleSlug = example.slug
+			if (!this.customTitleChosen) {
+				this.title = example.name
+			}
+		},
+		async createFromExample() {
+			try {
+				return await createThenLoad(
+					async () => (await axios.post(generateOcsUrl('/apps/tables/api/2/application-templates/{slug}', { slug: this.exampleSlug }), { name: this.title })).data.ocs.data.context,
+					id => this.loadContext({ id }),
+				)
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the example'))
+				return null
+			}
+		},
+		async createFromTemplate() {
+			try {
+				return await createThenLoad(
+					async () => (await axios.post(generateOcsUrl('/apps/tables/api/2/templates/{templateId}/applications', { templateId: this.templateId }), { name: this.title })).data.ocs.data.context,
+					id => this.loadContext({ id }),
+				)
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the template'))
+				return null
+			}
+		},
 		changeDisplayMode() {
 			this.showInNavigation = !this.showInNavigation
 		},
@@ -196,6 +332,8 @@ export default {
 			this.setIcon(this.randomIcon())
 			this.customTitleChosen = false
 			this.showInNavigationDefault = false
+			this.templateId = null
+			this.exampleSlug = null
 		},
 	},
 }

@@ -5,12 +5,12 @@
 <template>
 	<NcDialog v-if="showModal && localRow"
 		data-cy="editRowModal"
-		:name="t('tables', 'Edit row')"
+		:name="canEdit ? t('tables', 'Edit row') : t('tables', 'Row')"
 		size="large"
 		@closing="actionCancel">
 		<div class="modal__content" @keydown="onKeydown">
 			<div v-if="isActivityEnabled" class="tabs-navigation">
-				<NcButton :aria-label="t('tables', 'Edit')"
+				<NcButton :aria-label="canEdit ? t('tables', 'Edit') : t('tables', 'Values')"
 					:active="activeTabId === 'edit'"
 					:variant="activeTabId === 'edit' ? 'primary' : 'secondary'"
 					wide
@@ -19,7 +19,7 @@
 						<HomeIcon v-if="activeTabId === 'edit'" />
 						<HomeOutlineIcon v-else />
 					</template>
-					{{ t('tables', 'Edit') }}
+					{{ canEdit ? t('tables', 'Edit') : t('tables', 'Values') }}
 				</NcButton>
 				<NcButton :aria-label="t('tables', 'Activity')"
 					:active="activeTabId === 'activity'"
@@ -34,7 +34,13 @@
 				</NcButton>
 			</div>
 
-			<div v-if="activeTabId === 'edit' && localRow" class="row">
+			<dl v-if="activeTabId === 'edit' && localRow && !canEdit" class="row-values" data-cy="rowReadOnly">
+				<div v-for="item in readOnlyFields" :key="item.key" class="row-values__item">
+					<dt>{{ item.label }}</dt>
+					<dd>{{ item.value || '–' }}</dd>
+				</div>
+			</dl>
+			<div v-else-if="activeTabId === 'edit' && localRow" class="row">
 				<div v-for="column in nonMetaColumns" :key="column.id">
 					<ColumnFormComponent
 						v-model:value="localRow[column.id]"
@@ -96,6 +102,7 @@ import '@nextcloud/dialogs/style.css'
 import ColumnFormComponent from '../main/partials/ColumnFormComponent.vue'
 import permissionsMixin from '../../shared/components/ncTable/mixins/permissionsMixin.js'
 import rowHelper from '../../shared/components/ncTable/mixins/rowHelper.js'
+import { isLeftOutForLinkVisitors } from '../../shared/utils/linkVisitorColumns.js'
 import { mapActions } from 'pinia'
 import { useTablesStore } from '../../store/store.js'
 import { useDataStore } from '../../store/data.js'
@@ -142,6 +149,11 @@ export default {
 			type: Object,
 			default: null,
 		},
+		// The opener already added the row to the route, so closing the dialog goes back
+		routePushed: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: [
 		'close',
@@ -153,17 +165,34 @@ export default {
 			localLoading: false,
 			allowedProtocols: ALLOWED_PROTOCOLS,
 			activeTabId: 'edit',
+			// True when opening the editor added the row to the route, so closing it goes back
+			pushedRowRoute: false,
 		}
 	},
 	computed: {
+		// A user who may only read the row sees its values, not a form
+		canEdit() {
+			return this.canUpdateData(this.element)
+		},
+		// Each value as the table shows it, by the column's own text of its cell
+		readOnlyFields() {
+			const cells = new Map((this.row?.data ?? []).map(cell => [cell?.columnId, cell]))
+			return this.nonMetaColumns.map(column => {
+				const cell = cells.get(column.id)
+				const empty = !cell || cell.value === null || cell.value === undefined || cell.value === ''
+				const value = empty ? '' : String(typeof column.getValueString === 'function' ? column.getValueString(cell) ?? '' : cell.value)
+				return { key: 'column-' + column.id, label: column.title, value }
+			})
+		},
 		showDeleteButton() {
 			return this.canDeleteData(this.element) && !this.localLoading
 		},
 		nonMetaColumns() {
-			return this.columns.filter(col => col.id >= 0)
+			const isLinkShare = !!useDataStore().publicToken
+			return this.columns.filter(col => col.id >= 0 && !isLeftOutForLinkVisitors(col, isLinkShare))
 		},
 		hasEmptyMandatoryRows() {
-			return this.checkMandatoryFields(this.localRow)
+			return this.checkMandatoryFields(this.localRow, this.nonMetaColumns)
 		},
 		hasInvalidUrlProtocol() {
 			return this.nonMetaColumns.some(col => col.type === 'text-link' && !this.isValidUrlProtocol(this.localRow[col.id]))
@@ -181,8 +210,10 @@ export default {
 				if (this.$route.path.includes('/row/')) {
 					const basePath = this.$route.path.split('/row/')[0]
 					this.$router.replace(basePath + '/row/' + newRow.id)
+					this.pushedRowRoute = this.pushedRowRoute || this.routePushed
 				} else {
 					this.$router.push(this.$route.path + '/row/' + newRow.id)
+					this.pushedRowRoute = true
 				}
 				this.setActiveRowId(null)
 				this.loadValues()
@@ -219,8 +250,11 @@ export default {
 			}
 		},
 		actionCancel() {
-			// Remove the row path from URL if it exists
-			if (this.$router && this.$route.path.includes('/row/')) {
+			// Remove the row path from URL if it exists. An application page's row route that the
+			// editor did not add itself, such as a detail page, is the page the user is on: stay there.
+			const ownRowRoute = this.pushedRowRoute || this.$route?.name !== 'contextPageRow'
+			this.pushedRowRoute = false
+			if (this.$router && this.$route.path.includes('/row/') && ownRowRoute) {
 				this.$router.back()
 			}
 			this.reset()
@@ -301,6 +335,20 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+.row-values {
+	display: grid;
+	gap: calc(2 * var(--default-grid-baseline));
+
+	dt {
+		color: var(--color-text-maxcontrast);
+	}
+
+	dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
 .modal__content {
 	padding: 20px;
 

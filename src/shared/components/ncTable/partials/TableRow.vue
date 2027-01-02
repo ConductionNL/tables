@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<tr v-if="row" :class="{ selected }">
+	<tr v-if="row" :class="{ selected, opens: tablesRowOpensOnClick }">
 		<td v-if="config.canSelectRows" :class="{sticky: config.canSelectRows}">
 			<NcCheckboxRadioSwitch :model-value="selected" @update:model-value="v => $emit('update-row-selection', { rowId: row.id, value: v })" />
 		</td>
@@ -19,18 +19,27 @@
 				'frozen-column': index <= pinnedColumnIndex,
 				'frozen-column--last': index === pinnedColumnIndex,
 			}"
-			@click="handleCellClick(col)">
+			@click="handleCellClick(col, $event)">
 			<component :is="getTableCellComponent(col)"
 				:column="col"
 				:row-id="row.id"
 				:value="getCellValue(col)"
 				:element-id="elementId"
 				:is-view="isView"
-				:can-edit="config.canEditRows" />
+				:can-edit="config.canEditRows && !tablesRowOpensOnClick" />
 		</td>
-		<td v-if="config.showActions && (config.canEditRows || config.canDeleteRows || config.canCreateRows)"
+		<td v-if="config.showActions && (rowLink || config.canEditRows || config.canDeleteRows || config.canCreateRows)"
 			:class="{sticky: config.showActions}">
 			<NcActions data-cy="rowActionMenu">
+				<NcActionRouter v-if="rowLink"
+					data-cy="openRowBtn"
+					:to="rowLink"
+					:close-after-click="true">
+					<template #icon>
+						<OpenInApp :size="20" />
+					</template>
+					{{ t('tables', 'Open row') }}
+				</NcActionRouter>
 				<NcActionButton v-if="config.canEditRows"
 					data-cy="editRowBtn"
 					:close-after-click="true"
@@ -64,7 +73,8 @@
 </template>
 
 <script>
-import { NcCheckboxRadioSwitch, NcActions, NcActionButton } from '@nextcloud/vue'
+import { NcCheckboxRadioSwitch, NcActions, NcActionButton, NcActionRouter } from '@nextcloud/vue'
+import OpenInApp from 'vue-material-design-icons/OpenInApp.vue'
 import ContentCopy from 'vue-material-design-icons/ContentCopy.vue'
 import Pencil from 'vue-material-design-icons/PencilOutline.vue'
 import TrashCanOutline from 'vue-material-design-icons/TrashCanOutline.vue'
@@ -81,6 +91,8 @@ export default {
 	components: {
 		NcActions,
 		NcActionButton,
+		NcActionRouter,
+		OpenInApp,
 		ContentCopy,
 		Pencil,
 		TrashCanOutline,
@@ -88,6 +100,12 @@ export default {
 	},
 
 	mixins: [activityMixin],
+	inject: {
+		// Where a row opens on its own page, given {isView, elementId, rowId}; null when it has none
+		tablesRowLink: { default: null },
+		// Whether a click on the row opens it, as a card click does, instead of editing a cell in place
+		tablesRowOpensOnClick: { default: false },
+	},
 	props: {
 		row: {
 			type: Object,
@@ -130,9 +148,13 @@ export default {
 		'copy-row',
 		'delete-row',
 		'edit-row',
+		'open-row',
 		'update-row-selection',
 	],
 	computed: {
+		rowLink() {
+			return this.tablesRowLink?.({ isView: this.isView, elementId: this.elementId, rowId: this.row.id }) ?? null
+		},
 		getSelection: {
 			get: () => { return this.selected },
 			set: () => { alert('updating selection') },
@@ -156,7 +178,14 @@ export default {
 		getColumnWidthStyle,
 		getFrozenColumnStyle,
 		getTableCellComponent,
-		handleCellClick(column) {
+		handleCellClick(column, event) {
+			if (this.tablesRowOpensOnClick) {
+				// a link, button or field inside the cell keeps its own click
+				if (!event?.target?.closest?.('a, button, input, textarea, select, label')) {
+					this.$emit('open-row', this.row.id)
+				}
+				return
+			}
 			// If the column type doesn't support inline editing, trigger the edit modal
 			if (this.nonInlineEditableColumnTypes.includes(column.type) && this.config.canEditRows) {
 				this.$emit('edit-row', this.row.id)
@@ -217,6 +246,10 @@ export default {
 </script>
 
 <style scoped lang="scss">
+
+tr.opens {
+	cursor: pointer;
+}
 
 tr.selected {
 	background-color: var(--color-primary-light) !important;

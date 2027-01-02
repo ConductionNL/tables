@@ -4,18 +4,32 @@
 -->
 <template>
 	<div class="text-widget">
-		<p v-for="(paragraph, index) in paragraphs" :key="index" class="text-widget__paragraph">
-			{{ paragraph }}
-		</p>
-		<p v-if="paragraphs.length === 0 && editable" class="text-widget__empty">
+		<NcRichText v-if="text !== ''"
+			class="text-widget__text"
+			:text="markdownText"
+			use-markdown
+			use-extended-markdown
+			autolink
+			:reference-limit="0"
+			data-cy="textWidgetText" />
+		<p v-else-if="editable" class="text-widget__empty">
 			{{ t('tables', 'No description yet') }}
 		</p>
 	</div>
 </template>
 
 <script>
+import { NcRichText } from '@nextcloud/vue'
+import { imagesAsLinks } from '../../../shared/utils/markdownText.js'
+
+/**
+ * Shows a text the builder writes in Markdown: paragraphs, bold, italic, lists, links and
+ * small tables. An image in the text becomes a link to it, so the page loads nothing from
+ * an address the text names.
+ */
 export default {
 	name: 'TextWidget',
+	components: { NcRichText },
 	props: {
 		settings: {
 			type: Object,
@@ -28,11 +42,12 @@ export default {
 		},
 	},
 	computed: {
-		paragraphs() {
-			return String(this.settings.text ?? '')
-				.split(/\n\s*\n/)
-				.map(paragraph => paragraph.trim())
-				.filter(paragraph => paragraph !== '')
+		text() {
+			return String(this.settings.text ?? '').trim()
+		},
+		// Images would load from any address the text names, so an image becomes a link to it
+		markdownText() {
+			return imagesAsLinks(this.text)
 		},
 	},
 }
@@ -42,9 +57,12 @@ export default {
 .text-widget {
 	padding: calc(3 * var(--default-grid-baseline)) calc(4 * var(--default-grid-baseline));
 
-	&__paragraph {
+	&__text {
+		overflow-wrap: anywhere;
+	}
+
+	&__text :deep(p) {
 		margin: 0 0 calc(2 * var(--default-grid-baseline));
-		white-space: pre-wrap;
 	}
 
 	&__empty {

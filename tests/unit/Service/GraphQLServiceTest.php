@@ -10,9 +10,9 @@ declare(strict_types=1);
 namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\AppInfo\Application;
+use OCA\Tables\Db\Application as ApplicationEntity;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
-use OCA\Tables\Db\Context;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -23,7 +23,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\GraphQL\SchemaBuilder;
 use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Service\AggregationService;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\ApplicationService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\GraphQLService;
 use OCA\Tables\Service\PermissionsService;
@@ -33,7 +33,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class GraphQLServiceTest extends TestCase {
-	private ContextService&MockObject $contextService;
+	private ApplicationService&MockObject $contextService;
 	private AggregationService&MockObject $aggregationService;
 	private LoggerInterface&MockObject $logger;
 	/** @var array<string, bool> readable nodes as type:id */
@@ -41,8 +41,8 @@ class GraphQLServiceTest extends TestCase {
 	private GraphQLService $service;
 
 	protected function setUp(): void {
-		$this->contextService = $this->createMock(ContextService::class);
-		$context = new Context();
+		$this->contextService = $this->createMock(ApplicationService::class);
+		$context = new ApplicationEntity();
 		$context->setName('Sales');
 		$context->setSlug('sales');
 		$context->setNodes([
@@ -50,7 +50,7 @@ class GraphQLServiceTest extends TestCase {
 			2 => ['id' => 2, 'node_id' => 2, 'node_type' => Application::NODE_TYPE_TABLE, 'permissions' => 1, 'slug' => 'salaries'],
 			3 => ['id' => 3, 'node_id' => 3, 'node_type' => Application::NODE_TYPE_VIEW, 'permissions' => 1, 'slug' => 'open_orders'],
 		]);
-		$this->contextService->method('findBySlug')->willReturnCallback(fn (string $slug): Context => $slug === 'sales' ? $context : throw new NotFoundError('No application with the slug ' . $slug . ' found.'));
+		$this->contextService->method('findBySlug')->willReturnCallback(fn (string $slug): ApplicationEntity => $slug === 'sales' ? $context : throw new NotFoundError('No application with the slug ' . $slug . ' found.'));
 
 		$permissionsService = $this->createMock(PermissionsService::class);
 		$permissionsService->method('canReadRowsByElementId')->willReturnCallback(fn (int $id, string $type): bool => $this->readable[$type . ':' . $id] ?? false);

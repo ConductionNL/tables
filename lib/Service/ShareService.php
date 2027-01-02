@@ -13,18 +13,19 @@ use DateTime;
 use InvalidArgumentException;
 use OCA\Circles\Model\Circle;
 use OCA\Tables\Activity\ActivityManager;
-use OCA\Tables\AppInfo\Application;
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\AuditLog\Operation;
 use OCA\Tables\Constants\ShareReceiverType;
-use OCA\Tables\Db\Context;
-use OCA\Tables\Db\ContextNavigation;
-use OCA\Tables\Db\ContextNavigationMapper;
+use OCA\Tables\Db\Application;
+use OCA\Tables\Db\ApplicationNavigation;
+use OCA\Tables\Db\ApplicationNavigationMapper;
 use OCA\Tables\Db\Share;
 use OCA\Tables\Db\ShareMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
 use OCA\Tables\Db\ViewMapper;
+use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
@@ -56,6 +57,8 @@ use Throwable;
 class ShareService extends SuperService {
 	use TTransactional;
 
+	private const CONTEXT_SHARE_MANAGE_REFUSED = 'An application share cannot carry the manage right.';
+
 	public function __construct(
 		PermissionsService $permissionsService,
 		LoggerInterface $logger,
@@ -66,7 +69,7 @@ class ShareService extends SuperService {
 		private readonly UserHelper $userHelper,
 		private readonly GroupHelper $groupHelper,
 		private readonly CircleHelper $circleHelper,
-		private readonly ContextNavigationMapper $contextNavigationMapper,
+		private readonly ApplicationNavigationMapper $contextNavigationMapper,
 		private readonly IDBConnection $dbc,
 		private readonly ISecureRandom $secureRandom,
 		private readonly IUserManager $userManager,
@@ -181,6 +184,67 @@ class ShareService extends SuperService {
 	 * @throws PermissionError
 	 */
 	public function createLinkShare(Table|View $node, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($node->getId(), ConversionHelper::object2String($node), true, false, $password);
+	}
+
+	/**
+	 * A link share of a form page. It allows submitting the form only, never reading
+	 * the rows of its table.
+	 *
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	public function createFormLinkShare(int $pageId, ?string $password = null): Share {
+		return $this->createLinkShareOfNode($pageId, PublicFormService::SHARE_NODE_TYPE, false, true, $password);
+	}
+
+	/**
+	 * The link shares of a form page.
+	 *
+	 * @return Share[]
+	 * @throws InternalError
+	 */
+	public function findFormLinkShares(int $pageId): array {
+		try {
+			return $this->mapper->findAllSharesForNode(PublicFormService::SHARE_NODE_TYPE, $pageId);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+	}
+
+	/**
+	 * Deletes one link share of a form page. A share of any other node is not found.
+	 *
+	 * @throws NotFoundError
+	 * @throws InternalError
+	 */
+	public function deleteFormLinkShare(int $pageId, int $shareId): void {
+		try {
+			$share = $this->mapper->find($shareId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundError('Share ' . $shareId . ' not found');
+		} catch (MultipleObjectsReturnedException|Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		if ($share->getNodeType() !== PublicFormService::SHARE_NODE_TYPE || $share->getNodeId() !== $pageId) {
+			throw new NotFoundError('Share ' . $shareId . ' is no link of page ' . $pageId);
+		}
+		try {
+			$this->mapper->delete($share);
+		} catch (Exception $e) {
+			$this->logger->error($e->getMessage(), ['exception' => $e]);
+			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
+		}
+		$this->logShareChange(Operation::ShareDeleted, 'Share %s of %s %s for %s "%s" was deleted', $share);
+	}
+
+	/**
+	 * @throws InternalError
+	 * @throws PermissionError
+	 */
+	private function createLinkShareOfNode(int $nodeId, string $nodeType, bool $permissionRead, bool $permissionCreate, ?string $password): Share {
 		$this->assertPublicLinkSharingAllowed();
 
 		$lastError = null;
@@ -189,16 +253,16 @@ class ShareService extends SuperService {
 			// so we take up to three attempts to try to generate it.
 			try {
 				return $this->create(new ShareCreate(
-					$node->getId(),
-					ConversionHelper::object2String($node),
+					$nodeId,
+					$nodeType,
 					'',
 					ShareReceiverType::LINK,
-					true,
+					$permissionRead,
+					$permissionCreate,
 					false,
 					false,
 					false,
-					false,
-					Application::NAV_ENTRY_MODE_HIDDEN,
+					AppInfo::NAV_ENTRY_MODE_HIDDEN,
 					$password,
 					$this->generateShareToken(),
 				));
@@ -320,14 +384,24 @@ class ShareService extends SuperService {
 	 * @return Share
 	 *
 	 * @throws InternalError
+	 * @throws BadRequestError when the user or group to share with does not exist
 	 */
 	public function create(ShareCreate $dto): Share {
 		if ($dto->getNodeType() === 'context') {
+			if ($dto->getPermissionManage()) {
+				throw new PermissionError(self::CONTEXT_SHARE_MANAGE_REFUSED);
+			}
+			// Without any data flag an application share gives the four data rights, as it always did
+			$anyFlag = $dto->hasDataPermissionFlags();
 			$share = $this->createContextShare(
 				$dto->getNodeId(),
 				$dto->getReceiver(),
 				$dto->getReceiverType(),
-				$dto->getDisplayMode()
+				$dto->getDisplayMode(),
+				!$anyFlag || $dto->getPermissionRead(),
+				!$anyFlag || $dto->getPermissionCreate(),
+				!$anyFlag || $dto->getPermissionUpdate(),
+				!$anyFlag || $dto->getPermissionDelete(),
 			);
 			$this->logShareChange(Operation::ShareCreated, 'Share %s of %s %s was created for %s "%s"', $share);
 			return $share;
@@ -381,6 +455,7 @@ class ShareService extends SuperService {
 		if ($receiverType === ShareReceiverType::LINK) {
 			$this->assertPublicLinkSharingAllowed();
 		}
+		$this->assertReceiverExists($receiverType, $receiver);
 		$this->enforceGroupMembersOnlyPolicy($this->userId, $receiverType, $receiver);
 
 		$time = new DateTime();
@@ -465,26 +540,26 @@ class ShareService extends SuperService {
 	}
 
 	/**
-	 * @param int $nodeId
-	 * @param string $receiver
-	 * @param string $receiverType
-	 * @param int $displayMode
+	 * Stores an application share with the data rights asked for. The manage
+	 * flag of an application share is always off.
 	 *
 	 * @throws InternalError
-	 *
-	 * @return Share
 	 */
 	private function createContextShare(
 		int $nodeId,
 		string $receiver,
 		string $receiverType,
 		int $displayMode,
+		bool $permissionRead,
+		bool $permissionCreate,
+		bool $permissionUpdate,
+		bool $permissionDelete,
 	): Share {
 		$item = $this->buildBaseShare($nodeId, 'context', $receiver, $receiverType);
-		$item->setPermissionRead(false);
-		$item->setPermissionCreate(false);
-		$item->setPermissionUpdate(false);
-		$item->setPermissionDelete(false);
+		$item->setPermissionRead($permissionRead);
+		$item->setPermissionCreate($permissionCreate);
+		$item->setPermissionUpdate($permissionUpdate);
+		$item->setPermissionDelete($permissionDelete);
 		$item->setPermissionManage(false);
 
 		try {
@@ -494,7 +569,7 @@ class ShareService extends SuperService {
 			throw new InternalError($e->getMessage());
 		}
 
-		$navigationItem = new ContextNavigation();
+		$navigationItem = new ApplicationNavigation();
 		$navigationItem->setShareId($item->getId());
 		$navigationItem->setUserId('');
 		$navigationItem->setDisplayMode($displayMode);
@@ -507,6 +582,18 @@ class ShareService extends SuperService {
 		}
 
 		return $this->addReceiverDisplayName($newShare);
+	}
+
+	/**
+	 * @throws BadRequestError when a user or group receiver does not exist on this instance
+	 */
+	private function assertReceiverExists(string $receiverType, string $receiver): void {
+		if ($receiverType === ShareReceiverType::USER && !$this->userManager->userExists($receiver)) {
+			throw new BadRequestError(sprintf('There is no account "%s" to share with.', $receiver));
+		}
+		if ($receiverType === ShareReceiverType::GROUP && !$this->groupHelper->groupExists($receiver)) {
+			throw new BadRequestError(sprintf('There is no group "%s" to share with.', $receiver));
+		}
 	}
 
 	private function enforceGroupMembersOnlyPolicy(string $sender, string $receiverType, string $receiver): void {
@@ -640,8 +727,8 @@ class ShareService extends SuperService {
 			throw new InternalError(static::class . ' - ' . __FUNCTION__ . ': ' . $e->getMessage());
 		}
 
-		if ($item->getNodeType() === 'context') {
-			throw new PermissionError('PermissionError: cannot update permissions on context shares');
+		if ($item->getNodeType() === 'context' && ($permissions['manage'] ?? false) === true) {
+			throw new PermissionError(self::CONTEXT_SHARE_MANAGE_REFUSED);
 		}
 
 		$this->assertSharePermissionUpdateAllowedWhenSharingRestricted($item, $permissions);
@@ -667,7 +754,7 @@ class ShareService extends SuperService {
 	/**
 	 * @throws InternalError|PermissionError|NotFoundError
 	 */
-	public function updateDisplayMode(int $shareId, int $displayMode, string $userId): ContextNavigation {
+	public function updateDisplayMode(int $shareId, int $displayMode, string $userId): ApplicationNavigation {
 		try {
 			$item = $this->mapper->find($shareId);
 
@@ -765,7 +852,7 @@ class ShareService extends SuperService {
 	}
 
 	private function triggerShareActivity(Share $share, string $subject): void {
-		if (!in_array($share->getNodeType(), ['table', 'view'], true)) {
+		if (!$share->isOfTableOrView()) {
 			return;
 		}
 
@@ -866,7 +953,18 @@ class ShareService extends SuperService {
 		}
 	}
 
-	public function deleteAllForContext(Context $context): void {
+	/**
+	 * Deletes the link shares of form pages. Runs inside the caller's transaction, so a
+	 * failure rolls the caller back instead of leaving shares of deleted pages.
+	 *
+	 * @param list<int> $pageIds
+	 * @throws Exception
+	 */
+	public function deleteAllForPages(array $pageIds): void {
+		$this->mapper->deleteByNodeIds($pageIds, PublicFormService::SHARE_NODE_TYPE);
+	}
+
+	public function deleteAllForContext(Application $context): void {
 		try {
 			$this->atomic(function () use ($context): void {
 				$shares = $this->mapper->findAllSharesForNode('context', $context->getId());
@@ -1023,7 +1121,7 @@ class ShareService extends SuperService {
 		$permissionCreate = $share['permissionCreate'] ?? false;
 		$permissionUpdate = $share['permissionUpdate'] ?? false;
 		$permissionDelete = $share['permissionDelete'] ?? false;
-		$permissionManage = $share['permissionManage'] ?? false;
+		$permissionManage = $nodeType !== 'context' && ($share['permissionManage'] ?? false);
 		$displayMode = $share['displayMode'] ?? 0;
 		$password = $share['password'] ?? null;
 		$shareToken = null;

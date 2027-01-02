@@ -8,8 +8,10 @@
 namespace OCA\Tables;
 
 use OCA\Tables\Helper\CircleHelper;
+use OCA\Tables\Service\PublicFormService;
 use OCP\App\IAppManager;
 use OCP\Capabilities\ICapability;
+use OCP\IAppConfig;
 use OCP\IConfig;
 use Psr\Log\LoggerInterface;
 
@@ -24,12 +26,13 @@ class Capabilities implements ICapability {
 		private readonly LoggerInterface $logger,
 		private readonly IConfig $config,
 		private readonly CircleHelper $circleHelper,
+		private readonly IAppConfig $appConfig,
 	) {
 	}
 
 	/**
 	 *
-	 * @return array{tables: array{enabled: bool, version: string, apiVersions: list<string>, features: list<string>, isCirclesEnabled: bool, column_types: list<string>}}
+	 * @return array{tables: array{enabled: bool, version: string, apiVersions: list<string>, features: list<string>, isCirclesEnabled: bool, publicForms: bool, column_types: list<string>}}
 	 *
 	 * @inheritDoc
 	 */
@@ -51,9 +54,11 @@ class Capabilities implements ICapability {
 				'features' => [
 					'favorite',
 					'archive',
+					'applications',
 					'formats',
 				],
 				'isCirclesEnabled' => $this->circleHelper->isCirclesEnabled(),
+				'publicForms' => $this->appConfig->getValueBool('tables', PublicFormService::CONFIG_KEY, false),
 				'column_types' => [
 					'text-line',
 					$textColumnVariant,
@@ -69,6 +74,8 @@ class Capabilities implements ICapability {
 					'datetime-time',
 					'usergroup',
 					'tag',
+					'json',
+					'file',
 					'array-text-line',
 					'array-number',
 					'array-datetime',

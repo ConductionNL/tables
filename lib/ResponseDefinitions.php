@@ -104,6 +104,7 @@ namespace OCA\Tables;
  * 	lastEditAt: string,
  *  data: ?array{columnId: int, value: mixed},
  *  dataByAlias: array<string, array{columnId: int, value: mixed}>,
+ *  lock?: ?TablesRowLock,
  * }
  *
  * @psalm-type TablesRowPage = array{
@@ -114,6 +115,68 @@ namespace OCA\Tables;
  * 	pages: int,
  * }
  *
+ * @psalm-type TablesRowLock = array{
+ * 	rowId: int,
+ * 	userId: string,
+ * 	expiresAt: string,
+ * }
+ *
+ * @psalm-type TablesPublicRowLock = array{
+ * 	rowId: int,
+ * 	expiresAt: string,
+ * }
+ *
+ * @psalm-type TablesContact = array{
+ * 	uid: string,
+ * 	available: bool,
+ * 	displayName: ?string,
+ * 	organisation: ?string,
+ * 	email: ?string,
+ * }
+ *
+ * @psalm-type TablesRowAuditChange = array{
+ * 	columnId: int,
+ * 	old: mixed,
+ * 	new: mixed,
+ * }
+ *
+ * @psalm-type TablesRowAuditEntry = array{
+ * 	id: int,
+ * 	tableId: int,
+ * 	rowId: int,
+ * 	action: 'create'|'update'|'delete',
+ * 	userId: ?string,
+ * 	createdAt: string,
+ * 	changes: list<TablesRowAuditChange>,
+ * }
+ *
+ * @psalm-type TablesRowRelationGroup = array{
+ *   columnId: int,
+ *   columnTitle: string,
+ *   tableId: int,
+ *   tableTitle: string,
+ *   total: int,
+ *   rows: list<array{tableId: int, rowId: int, title: string}>,
+ * }
+ *
+ * @psalm-type TablesRowAuditPage = array{
+ * 	results: list<TablesRowAuditEntry>,
+ * 	total: int,
+ * 	limit: int,
+ * 	page: int,
+ * 	pages: int,
+ * }
+ *
+ * @psalm-type TablesCalendarItem = array{
+ * 	uid: string,
+ * 	available: bool,
+ * 	type: 'event'|'task'|null,
+ * 	title: ?string,
+ * 	start: ?string,
+ * 	end: ?string,
+ * 	calendar: ?string,
+ * }
+ *
  * @psalm-type TablesRowSelf = array{
  * 	id: int,
  * 	uuid: ?string,
@@ -122,6 +185,8 @@ namespace OCA\Tables;
  * 	createdAt: ?string,
  * 	updatedBy: ?string,
  * 	updatedAt: ?string,
+ * 	lockedBy?: ?string,
+ * 	lockedUntil?: ?string,
  * }
  *
  * @psalm-type TablesRowLink = array{
@@ -136,7 +201,7 @@ namespace OCA\Tables;
  * 	displayName: string,
  * }
  *
- * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|list<string|int|float>|TablesRowLink|list<TablesRowUsergroup>
+ * @psalm-type TablesRowObjectValue = string|int|float|bool|list<int>|list<string|int|float>|TablesRowLink|list<TablesRowUsergroup>|TablesContact|TablesCalendarItem
  *
  * @psalm-type TablesRowRelationTarget = array{'@self': TablesRowSelf}&array<string, TablesRowObjectValue|TablesRowSelf|null>
  *
@@ -339,20 +404,37 @@ namespace OCA\Tables;
  *   description: string,
  *   owner: string,
  *   ownerType: int,
+ *   canManage?: bool,
  * }
  *
  * @psalm-type TablesWidgetTab = array{key: string, title: string}
  *
- * @psalm-type TablesWidgetValue = string|list<TablesWidgetTab>
+ * @psalm-type TablesWidgetFilter = array{field: string, operator: string, value: string}
+ *
+ * @psalm-type TablesWidgetStat = array{label: string, aggregate: string, field: string}
+ *
+ * @psalm-type TablesWidgetLink = array{kind: 'page'|'table'|'view'|'url', target: string, targetUuid?: string, broken?: true}
+ *
+ * @psalm-type TablesWidgetLinkItem = array{label: string, link: TablesWidgetLink, icon?: string}
+ *
+ * @psalm-type TablesWidgetFilterCondition = array{columnId: int, operator: string, value: mixed}
+ *
+ * @psalm-type TablesWidgetTextTable = array{headers: list<string>, rows: list<list<string>>}
+ *
+ * @psalm-type TablesWidgetValue = string|int|float|null|list<TablesWidgetTab>|list<TablesWidgetFilter>|list<list<TablesWidgetFilterCondition>>|list<TablesWidgetStat>|TablesWidgetLink|list<TablesWidgetLinkItem>|TablesWidgetTextTable
  *
  * @psalm-type TablesWidgetSettingSchema = array{
- *   type: 'string'|'text'|'enum'|'tabs',
+ *   type: 'string'|'text'|'enum'|'url'|'field'|'tabs'|'file'|'column'|'number'|'filter'|'filterGroups'|'stats'|'link'|'links'|'icon'|'table',
  *   title: string,
  *   default: TablesWidgetValue,
  *   options?: list<array{value: string, label: string}>,
  *   required?: bool,
+ *   requiredWhen?: array{setting: string, in: list<string>},
  *   maxItems?: int,
+ *   withIcon?: bool,
  *   hint?: string,
+ *   mimeTypes?: list<string>,
+ *   columnType?: string,
  * }
  *
  * @psalm-type TablesWidgetType = array{
@@ -379,6 +461,8 @@ namespace OCA\Tables;
  *   parentIndex?: int,
  *   parentId?: int,
  *   parentTab?: string,
+ *   style?: ?array{background?: ?string, border?: ?string},
+ *   groups?: ?list<string>,
  * }
  *
  * @psalm-type TablesWidget = array{
@@ -395,6 +479,45 @@ namespace OCA\Tables;
  *   source: ?array{nodeRelId: int},
  *   parentId: ?int,
  *   parentTab: ?string,
+ *   style: ?array{background: ?string, border: ?string},
+ *   groups?: list<string>|null,
+ * }
+ *
+ * @psalm-type TablesApplicationSettings = array{
+ *   contextId: int,
+ *   schema: array<string, mixed>|\stdClass,
+ *   values: array<string, mixed>|\stdClass,
+ * }
+ *
+ * @psalm-type TablesApplicationPreferences = array{
+ *   contextId: int,
+ *   preferences: array<string, mixed>|\stdClass,
+ * }
+ *
+ * @psalm-type TablesSidebarTab = array{
+ *   tab: string,
+ *   visible: bool,
+ *   columnIds: list<int>,
+ * }
+ *
+ * @psalm-type TablesFormStep = array{
+ *   title: ?string,
+ *   columns: list<int>,
+ * }
+ *
+ * @psalm-type TablesFormConfig = array{
+ *   steps: list<TablesFormStep>,
+ *   afterSubmit: string,
+ *   confirmation: ?string,
+ * }
+ *
+ * @psalm-type TablesPageListSort = array{columnId: int, mode: 'ASC'|'DESC'}
+ *
+ * @psalm-type TablesPageList = array{
+ *   columns: list<int>,
+ *   sort: list<TablesPageListSort>,
+ *   quickFilters: list<int>,
+ *   opensDetail: bool,
  * }
  *
  * @psalm-type TablesPage = array{
@@ -405,8 +528,23 @@ namespace OCA\Tables;
  *   title: ?string,
  *   icon: ?string,
  *   description: ?string,
+ *   settings: ?array<string, mixed>,
  *   version: int,
+ *   nodeRelId: ?int,
+ *   sidebar: list<TablesSidebarTab>,
+ *   form: ?TablesFormConfig,
+ *   listSettings: ?TablesPageList,
  *   widgets: list<TablesWidget>,
+ *   groups?: list<string>|null,
+ * }
+ *
+ * @psalm-type TablesAppTemplate = array{
+ *   id: int,
+ *   name: string,
+ *   ownerId: string,
+ *   createdAt: int,
+ *   instanceWide: bool,
+ *   hasRows: bool,
  * }
  *
  * @psalm-type TablesMenuTarget = array{pageId: int}|array{nodeRelId: int}|array{url: string}
@@ -420,6 +558,7 @@ namespace OCA\Tables;
  *   icon: ?string,
  *   description: ?string,
  *   target: TablesMenuTarget|null,
+ *   groups?: list<string>|null,
  * }
  *
  * @psalm-type TablesMenuSchemeTarget = array{page: string}|array{table: string}|array{view: string}|array{url: string}

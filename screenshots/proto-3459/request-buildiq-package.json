@@ -1,0 +1,192 @@
+{
+  "source": "buildiq",
+  "manifest": {
+    "app": {
+      "slug": "permit-desk",
+      "name": "Permit desk",
+      "description": "Tracks permit requests and their applicants"
+    },
+    "manifest": {
+      "version": "1.0.0",
+      "dependencies": [
+        "openregister"
+      ],
+      "menu": [
+        {
+          "id": "requests",
+          "label": "permitdesk.menu.requests",
+          "route": "requests-index",
+          "order": 10
+        },
+        {
+          "id": "applicants",
+          "label": "permitdesk.menu.applicants",
+          "route": "applicants-index",
+          "order": 20
+        },
+        {
+          "id": "settings",
+          "label": "permitdesk.menu.settings",
+          "route": "settings",
+          "order": 90
+        }
+      ],
+      "pages": [
+        {
+          "id": "requests-index",
+          "route": "/requests",
+          "type": "index",
+          "config": {
+            "register": "permits",
+            "schema": "PermitRequest"
+          }
+        },
+        {
+          "id": "requests-detail",
+          "route": "/requests/:id",
+          "type": "detail",
+          "config": {
+            "register": "permits",
+            "schema": "PermitRequest"
+          }
+        },
+        {
+          "id": "applicants-index",
+          "route": "/applicants",
+          "type": "index",
+          "config": {
+            "register": "permits",
+            "schema": "Applicant"
+          }
+        },
+        {
+          "id": "settings",
+          "route": "/settings",
+          "type": "custom",
+          "component": "SettingsPage"
+        }
+      ],
+      "flows": [
+        {
+          "id": "notify-applicant"
+        }
+      ]
+    },
+    "schemas": {
+      "Applicant": {
+        "title": "Applicants",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string",
+            "maxLength": 120
+          },
+          "email": {
+            "title": "Email",
+            "type": "string",
+            "format": "email"
+          },
+          "website": {
+            "title": "Website",
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "PermitRequest": {
+        "title": "Permit requests",
+        "description": "One request for a permit",
+        "required": [
+          "subject",
+          "applicant"
+        ],
+        "properties": {
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "applicant": {
+            "title": "Applicant",
+            "type": "string",
+            "format": "uuid",
+            "$ref": "Applicant"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string",
+            "enum": [
+              "new",
+              "in review",
+              "granted",
+              "refused"
+            ]
+          },
+          "fee": {
+            "title": "Fee",
+            "type": "number"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "urgent": {
+            "title": "Urgent",
+            "type": "boolean"
+          },
+          "submitted": {
+            "title": "Submitted",
+            "type": "string",
+            "format": "date-time"
+          },
+          "decisionDate": {
+            "title": "Decision date",
+            "type": "string",
+            "format": "date"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string",
+            "format": "markdown"
+          },
+          "channels": {
+            "title": "Channels",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "mail",
+                "portal",
+                "desk"
+              ]
+            }
+          },
+          "address": {
+            "title": "Address",
+            "type": "object",
+            "properties": {
+              "street": {
+                "type": "string"
+              }
+            }
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "array",
+            "items": {
+              "$ref": "Document"
+            }
+          },
+          "supervisor": {
+            "title": "Supervisor",
+            "type": "string",
+            "format": "uuid",
+            "$ref": "Employee"
+          }
+        }
+      }
+    }
+  }
+}

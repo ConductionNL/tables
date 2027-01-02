@@ -9,8 +9,19 @@
 			class="schema-form__field"
 			:class="{ 'schema-form__field--required': property.required }"
 			:data-cy="fieldDataCy(name)">
-			<NcTextField v-if="property.type === 'string'"
+			<NcSelect v-if="isFieldName(name, property) && source"
 				class="schema-form__input"
+				:model-value="fieldNameOption(name, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="fieldNameOptions(name)"
+				:loading="fieldsLoading"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
+			<NcTextField v-else-if="property.type === 'string' || property.type === 'url' || property.type === 'icon'"
+				class="schema-form__input"
+				type="text"
+				:inputmode="property.type === 'url' ? 'url' : undefined"
 				:model-value="value(name)"
 				:label="property.title"
 				:required="!!property.required"
@@ -41,20 +52,105 @@
 					<SelectOptionLabel :label="label" />
 				</template>
 			</NcSelect>
+			<NcSelect v-else-if="property.type === 'column'"
+				class="schema-form__input"
+				:model-value="columnOption(property, value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="columnOptions(property)"
+				:placeholder="t('tables', 'Pick a column of the table or view')"
+				label="label"
+				@update:model-value="option => set(name, option?.id ?? null)" />
+			<NcSelect v-else-if="property.type === 'field'"
+				class="schema-form__input"
+				:model-value="fieldOption(value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="fieldOptions"
+				:loading="fieldsLoading"
+				:disabled="!source"
+				:placeholder="source ? '' : t('tables', 'Pick a table or view first')"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
 			<TabsEditor v-else-if="property.type === 'tabs'"
 				:model-value="value(name) ?? []"
 				:label="property.title"
 				:required="!!property.required"
 				:max-items="property.maxItems"
 				@update:model-value="tabs => set(name, tabs)" />
+			<FileField v-else-if="property.type === 'file'"
+				:model-value="value(name) ?? ''"
+				:label="property.title"
+				:required="!!property.required"
+				:mime-types="property.mimeTypes ?? []"
+				@update:model-value="fileId => set(name, fileId)" />
+			<NcTextField v-else-if="property.type === 'number'"
+				class="schema-form__input"
+				type="number"
+				:model-value="value(name) === null || value(name) === undefined ? '' : String(value(name))"
+				:label="property.title"
+				:required="!!property.required"
+				:helper-text="property.hint"
+				@update:model-value="text => set(name, text === '' ? null : Number(text))" />
+			<ListEditor v-else-if="property.type === 'filter'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:add-label="t('tables', 'Add filter')"
+				:fields="filterFields"
+				:max-items="property.maxItems"
+				@update:model-value="filters => set(name, filters)" />
+			<ListEditor v-else-if="property.type === 'stats'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:add-label="t('tables', 'Add number')"
+				:fields="statFields"
+				:max-items="property.maxItems"
+				@update:model-value="stats => set(name, stats)" />
+			<LinkEditor v-else-if="property.type === 'link'"
+				:model-value="value(name)"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="link => set(name, link)" />
+			<LinkItemsEditor v-else-if="property.type === 'links'"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				:required="!!property.required"
+				:max-items="property.maxItems"
+				:with-icon="!!property.withIcon"
+				@update:model-value="items => set(name, items)" />
+			<WidgetFilterEditor v-else-if="property.type === 'filterGroups'"
+				:target="source"
+				:model-value="value(name) ?? []"
+				:label="property.title"
+				@update:model-value="filter => set(name, filter)" />
+			<TextTableEditor v-else-if="property.type === 'table'"
+				:model-value="value(name) ?? null"
+				:label="property.title"
+				:required="!!property.required"
+				@update:model-value="table => set(name, table)" />
 		</div>
 	</div>
 </template>
 
 <script>
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
+import { translate as t } from '@nextcloud/l10n'
+import { listFields } from '../../shared/adapter/tablesSchema.js'
 import SelectOptionLabel from '../../shared/components/SelectOptionLabel.vue'
+import LinkEditor from './LinkEditor.vue'
+import LinkItemsEditor from './LinkItemsEditor.vue'
 import TabsEditor from './TabsEditor.vue'
+import FileField from './FileField.vue'
+import ListEditor from './ListEditor.vue'
+import TextTableEditor from './TextTableEditor.vue'
+import WidgetFilterEditor from './WidgetFilterEditor.vue'
+import { widgetFilterOperatorOptions } from './widgets/aggregateFilters.js'
+import { loadLatest } from './widgets/latestLoad.js'
+
+// The text settings that hold one field of the widget's source, as the server checks them
+const FIELD_NAME_SETTINGS = ['field', 'dateField', 'groupBy', 'stackBy', 'titleField', 'subtitleField', 'imageField', 'latitudeField', 'longitudeField', 'geojsonField']
+// The settings among them that may also name when a row was created or last changed
+const DATE_SETTINGS = ['dateField', 'groupBy', 'stackBy']
 
 /**
  * Renders the settings form of a widget from the schema of its type, so a
@@ -63,11 +159,17 @@ import TabsEditor from './TabsEditor.vue'
 export default {
 	name: 'SchemaForm',
 	components: {
+		FileField,
+		LinkEditor,
+		LinkItemsEditor,
 		NcSelect,
 		NcTextArea,
 		NcTextField,
+		ListEditor,
 		SelectOptionLabel,
 		TabsEditor,
+		TextTableEditor,
+		WidgetFilterEditor,
 	},
 	props: {
 		properties: {
@@ -78,9 +180,143 @@ export default {
 			type: Object,
 			required: true,
 		},
+		// The columns of the widget's source, for settings of type column
+		columns: {
+			type: Array,
+			default: () => [],
+		},
+		// The table or view of the widget, {type, id}; a field setting lists its columns
+		source: {
+			type: Object,
+			default: null,
+		},
 	},
 	emits: ['update:modelValue'],
+	data() {
+		return {
+			fields: [],
+			fieldsLoading: false,
+			// Counts the reads of the fields, so an overtaken read leaves the fields and the spinner alone
+			fieldsRequest: 0,
+		}
+	},
+	computed: {
+		// Whether a setting picks from the columns of the source, which are then read
+		hasFieldProperty() {
+			return Object.entries(this.properties).some(([name, property]) => property.type === 'field' || property.type === 'filter' || property.type === 'stats' || this.isFieldName(name, property))
+		},
+		// The columns of the source by the name a setting stores: the technical name, else the id
+		columnNameOptions() {
+			return this.fields.map(column => ({ value: column.technicalName || String(column.id), label: column.title }))
+		},
+		fieldOptions() {
+			return this.fields.map(column => ({ value: String(column.id), label: column.title }))
+		},
+		filterFields() {
+			return [
+				{ key: 'field', label: t('tables', 'Column'), options: this.source ? this.columnNameOptions : undefined },
+				{ key: 'operator', label: t('tables', 'Operator'), options: widgetFilterOperatorOptions() },
+				{ key: 'value', label: t('tables', 'Value') },
+			]
+		},
+		// the calculations come from the stat widget schema, so they stay one list
+		statFields() {
+			return [
+				{ key: 'label', label: t('tables', 'Label') },
+				{ key: 'aggregate', label: t('tables', 'Calculation'), options: this.calculations },
+				{ key: 'field', label: t('tables', 'Column'), options: this.source ? [{ value: '', label: t('tables', 'None, to count rows') }, ...this.columnNameOptions] : undefined },
+			]
+		},
+		calculations() {
+			return this.properties.stats?.options ?? [{ value: 'count', label: t('tables', 'Number of rows') }]
+		},
+	},
+	watch: {
+		source: {
+			handler: 'loadFields',
+			immediate: true,
+		},
+		hasFieldProperty: 'loadFields',
+	},
 	methods: {
+		t,
+		/**
+		 * Reads the columns of the source for the field settings, without reading a row
+		 */
+		async loadFields() {
+			const source = this.source
+			if (!source || !this.hasFieldProperty) {
+				this.fieldsRequest++
+				this.fields = []
+				this.fieldsLoading = false
+				return
+			}
+			const request = ++this.fieldsRequest
+			this.fieldsLoading = true
+			await loadLatest(() => request === this.fieldsRequest, () => [listFields(source)], ({ results, failed }) => {
+				if (failed) {
+					console.error('Could not load the fields of the source')
+				}
+				this.fields = failed ? [] : results[0]
+				this.fieldsLoading = false
+			})
+		},
+		/**
+		 * @param {string} name property name
+		 * @param {object} property the property
+		 * @return {boolean} whether the text setting holds one field of the source
+		 */
+		isFieldName(name, property) {
+			return property.type === 'string' && FIELD_NAME_SETTINGS.includes(name)
+		},
+		/**
+		 * @param {string} name property name
+		 * @return {Array<{value: string, label: string}>} the columns of the source, and for a date the row's own dates
+		 */
+		fieldNameOptions(name) {
+			const dates = DATE_SETTINGS.includes(name)
+				? [{ value: 'createdAt', label: t('tables', 'Created at') }, { value: 'updatedAt', label: t('tables', 'Last edited at') }]
+				: []
+			return [...this.columnNameOptions, ...dates]
+		},
+		/**
+		 * @param {string} name property name
+		 * @param {string} value the stored technical name, column id or meta field
+		 * @return {object|null} its option; a value the source does not have keeps showing as it is
+		 */
+		fieldNameOption(name, value) {
+			if (!value) {
+				return null
+			}
+			const column = this.fields.find(candidate => String(candidate.id) === String(value))
+			const stored = column ? (column.technicalName || String(column.id)) : value
+			return this.fieldNameOptions(name).find(option => option.value === stored) ?? { value, label: value }
+		},
+		/**
+		 * @param {object} property the column property
+		 * @return {Array} the columns of the source of the type the property accepts
+		 */
+		columnOptions(property) {
+			return this.columns
+				.filter(column => !property.columnType || (column.type === property.columnType && !column.subtype))
+				.map(column => ({ id: column.id, label: column.title }))
+		},
+		/**
+		 * @param {object} property the column property
+		 * @param {number|null} value the stored column id
+		 * @return {object|null} the option of the column, null when the source has no such column
+		 */
+		columnOption(property, value) {
+			return this.columnOptions(property).find(option => option.id === value) ?? null
+
+		},
+		/**
+		 * @param {string} value the stored column id
+		 * @return {object|null} the option of the column, null when empty or not a column of the source
+		 */
+		fieldOption(value) {
+			return this.fieldOptions.find(option => option.value === value) ?? null
+		},
 		/**
 		 * @param {string} name property name
 		 * @return {string} the data-cy of the field, in camelCase
@@ -123,6 +359,7 @@ export default {
 	&__input {
 		width: 100%;
 	}
+
 }
 
 // The mark has an empty alternative text, so it stays out of the accessible name

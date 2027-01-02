@@ -1,0 +1,32 @@
+{
+  "ocs": {
+    "meta": {
+      "status": "ok",
+      "statuscode": 200,
+      "message": "OK"
+    },
+    "data": {
+      "results": [
+        {
+          "id": 2,
+          "tableId": 1,
+          "rowId": 6,
+          "action": "update",
+          "userId": "editor",
+          "createdAt": "2026-12-29T15:36:13+00:00",
+          "changes": [
+            {
+              "columnId": 7,
+              "old": 6000,
+              "new": 7000
+            }
+          ]
+        }
+      ],
+      "total": 3,
+      "limit": 1,
+      "page": 2,
+      "pages": 3
+    }
+  }
+}

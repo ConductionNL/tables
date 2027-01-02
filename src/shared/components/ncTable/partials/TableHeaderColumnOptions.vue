@@ -55,6 +55,15 @@
 				</template>
 
 				<NcActionInput
+					v-else-if="offersOptions"
+					v-model="searchOption"
+					type="multiselect"
+					:multiple="false"
+					:options="column.selectionOptions"
+					:placeholder="t('tables', 'Select an option')"
+					@update:model-value="submitSelectedOption" />
+
+				<NcActionInput
 					v-else
 					ref="filterInput"
 					v-model="searchValue"
@@ -226,6 +235,7 @@ export default {
 	data() {
 		return {
 			searchValue: '',
+			searchOption: null,
 			searchOptions: [],
 			operator: null,
 			sortMode: null,
@@ -237,6 +247,13 @@ export default {
 		}
 	},
 	computed: {
+		// An equality filter on a selection column is chosen from its options instead of typed
+		offersOptions() {
+			return this.column.type === 'selection'
+				&& !['check', 'multi'].includes(this.column.subtype)
+				&& (this.column.selectionOptions?.length ?? 0) > 0
+				&& [FilterIds.IsEqual, FilterIds.IsNotEqual].includes(this.selectedOperator?.id)
+		},
 		getOperators() {
 			return this.column.getPossibleOperators()
 		},
@@ -367,6 +384,14 @@ export default {
 			} else {
 				this.selectValue = true
 			}
+		},
+		submitSelectedOption(option) {
+			if (!option?.label) {
+				return
+			}
+			this.searchValue = option.label
+			this.searchOption = null
+			this.submitFilterInput()
 		},
 		submitFilterInput() {
 			// Prevents adding duplicate "Contains" or "DoesNotContain" filters with the same value on the same column

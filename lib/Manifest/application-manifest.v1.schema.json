@@ -1,0 +1,402 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://apps.nextcloud.com/schemas/tables/application-manifest.v1.schema.json",
+	"title": "Nextcloud Tables application manifest, format version 1",
+	"description": "An application of Nextcloud Tables: its tables, pages, widgets and menu. Tables and pages are named by slug, columns and views by technical name; database ids never appear.",
+	"type": "object",
+	"required": ["format", "formatVersion", "application", "tables", "dependencies", "nodes", "pages", "menu", "links"],
+	"additionalProperties": false,
+	"properties": {
+		"format": { "const": "nextcloud-tables-application" },
+		"formatVersion": { "const": 1 },
+		"application": {
+			"type": "object",
+			"required": ["slug", "name", "icon", "description"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "$ref": "#/$defs/slug" },
+				"name": { "type": "string", "maxLength": 200 },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": "string" },
+				"settings": {
+					"description": "The settings of the application: a JSON Schema of its properties and the values stored for them.",
+					"type": "object",
+					"required": ["schema", "values"],
+					"additionalProperties": false,
+					"properties": {
+						"schema": { "type": "object" },
+						"values": { "type": "object" }
+					}
+				}
+			}
+		},
+		"tables": { "type": "array", "items": { "$ref": "#/$defs/table" } },
+		"dependencies": {
+			"description": "Tables the application uses that the exporter does not own. An importer must already have them.",
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["slug", "title"],
+				"additionalProperties": false,
+				"properties": {
+					"slug": { "$ref": "#/$defs/slug" },
+					"title": { "type": "string" }
+				}
+			}
+		},
+		"nodes": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["type", "table", "permissions"],
+				"additionalProperties": false,
+				"properties": {
+					"type": { "enum": ["table", "view"] },
+					"table": { "$ref": "#/$defs/slug" },
+					"view": { "$ref": "#/$defs/technicalName" },
+					"permissions": { "type": "integer", "minimum": 0 }
+				}
+			}
+		},
+		"pages": { "type": "array", "items": { "$ref": "#/$defs/page" } },
+		"menu": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["parent", "title", "icon", "description", "target"],
+				"additionalProperties": false,
+				"properties": {
+					"parent": { "description": "Position of the parent item in this list.", "type": ["integer", "null"], "minimum": 0 },
+					"title": { "type": ["string", "null"] },
+					"icon": { "type": ["string", "null"] },
+					"description": { "type": ["string", "null"] },
+					"target": { "$ref": "#/$defs/menuTarget" },
+					"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+				}
+			}
+		},
+		"links": {
+			"description": "Reserved for links between rows that travel as data, by row uuid on both ends. Always empty in format version 1.",
+			"type": "array",
+			"items": { "type": "object" }
+		},
+		"rows": {
+			"description": "Rows that ship with the application, by table slug. Only present when the export was asked for them. A row is keyed by its uuid; its cells by column technical name in the object shape of the rows API, empty cells left out, and a relation cell names its target row by uuid.",
+			"type": "object",
+			"propertyNames": { "$ref": "#/$defs/slug" },
+			"additionalProperties": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"required": ["uuid", "cells"],
+					"additionalProperties": false,
+					"properties": {
+						"uuid": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$" },
+						"cells": { "type": "object" }
+					}
+				}
+			}
+		}
+	},
+	"$defs": {
+		"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "maxLength": 200 },
+		"technicalName": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
+		"columnRef": {
+			"description": "A column by technical name, or a meta column as meta:<negative id>.",
+			"type": "string",
+			"pattern": "^([a-z][a-z0-9_]*|meta:-[0-9]+)$"
+		},
+		"table": {
+			"type": "object",
+			"required": ["slug", "title", "emoji", "description", "columns", "views"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "$ref": "#/$defs/slug" },
+				"title": { "type": "string" },
+				"emoji": { "type": ["string", "null"] },
+				"description": { "type": "string" },
+				"columns": { "type": "array", "items": { "$ref": "#/$defs/column" } },
+				"views": { "type": "array", "items": { "$ref": "#/$defs/view" } }
+			}
+		},
+		"column": {
+			"type": "object",
+			"required": ["technicalName", "title", "type", "subtype", "mandatory", "description", "settings"],
+			"additionalProperties": false,
+			"properties": {
+				"technicalName": { "$ref": "#/$defs/technicalName" },
+				"title": { "type": "string" },
+				"type": { "enum": ["text", "number", "selection", "datetime", "usergroup", "relation", "tag", "file", "json"] },
+				"subtype": { "type": "string" },
+				"mandatory": { "type": "boolean" },
+				"description": { "type": "string" },
+				"settings": { "type": "object" },
+				"relation": {
+					"type": "object",
+					"required": ["type", "target", "labelColumn"],
+					"additionalProperties": false,
+					"properties": {
+						"type": { "enum": ["table", "view"] },
+						"target": {
+							"description": "Null when the target is not part of this manifest.",
+							"oneOf": [
+								{ "type": "null" },
+								{
+									"type": "object",
+									"required": ["table"],
+									"additionalProperties": false,
+									"properties": {
+										"table": { "$ref": "#/$defs/slug" },
+										"view": { "$ref": "#/$defs/technicalName" }
+									}
+								}
+							]
+						},
+						"labelColumn": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/technicalName" }] }
+					}
+				}
+			}
+		},
+		"view": {
+			"type": "object",
+			"required": ["technicalName", "title", "emoji", "description", "columns", "filter", "sort"],
+			"additionalProperties": false,
+			"properties": {
+				"technicalName": { "$ref": "#/$defs/technicalName" },
+				"title": { "type": "string" },
+				"emoji": { "type": ["string", "null"] },
+				"description": { "type": "string" },
+				"columns": { "type": "array", "items": { "$ref": "#/$defs/columnRef" } },
+				"filter": {
+					"description": "Groups of rules; a row matches when it matches every rule of one group.",
+					"type": "array",
+					"items": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"required": ["column", "operator"],
+							"properties": {
+								"column": { "$ref": "#/$defs/columnRef" },
+								"operator": { "type": "string" }
+							}
+						}
+					}
+				},
+				"sort": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"required": ["column", "mode"],
+						"additionalProperties": false,
+						"properties": {
+							"column": { "$ref": "#/$defs/columnRef" },
+							"mode": { "enum": ["ASC", "DESC"] }
+						}
+					}
+				}
+			}
+		},
+		"page": {
+			"type": "object",
+			"required": ["slug", "type", "title", "icon", "description", "widgets"],
+			"additionalProperties": false,
+			"properties": {
+				"slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 200 },
+				"type": { "type": "string" },
+				"title": { "type": ["string", "null"] },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": ["string", "null"] },
+				"source": {
+					"description": "The table (or view) a detail or form page shows one row of, or a list page lists the rows of; only on detail, form and list pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["table"],
+							"additionalProperties": false,
+							"properties": { "table": { "$ref": "#/$defs/slug" }, "view": { "$ref": "#/$defs/technicalName" } }
+						}
+					]
+				},
+				"form": {
+					"description": "The steps of a form page, with their columns by technical name; only on form pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["steps", "afterSubmit", "confirmation"],
+							"additionalProperties": false,
+							"properties": {
+								"steps": {
+									"type": "array",
+									"minItems": 1,
+									"maxItems": 20,
+									"items": {
+										"type": "object",
+										"required": ["title", "columns"],
+										"additionalProperties": false,
+										"properties": {
+											"title": { "type": ["string", "null"], "maxLength": 200 },
+											"columns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/technicalName" } }
+										}
+									}
+								},
+								"afterSubmit": { "enum": ["confirm", "open"] },
+								"confirmation": { "type": ["string", "null"], "maxLength": 2000 }
+							}
+						}
+					]
+				},
+				"sidebar": {
+					"description": "The sidebar tabs of a detail page in their order, with the columns a tab reads by technical name; null for the default sidebar. Only on detail pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "array",
+							"items": {
+								"type": "object",
+								"required": ["tab", "visible", "columns"],
+								"additionalProperties": false,
+								"properties": {
+									"tab": { "enum": ["files", "relations", "activity"] },
+									"visible": { "type": "boolean" },
+									"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" } }
+								}
+							}
+						}
+					]
+				},
+				"listSettings": {
+					"description": "How a list page lists its rows, with its columns by technical name: the columns it shows, its default sort, its quick filters and whether a row opens its detail page; null for the list of its table or view. Only on list pages.",
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["columns", "sort", "quickFilters", "opensDetail"],
+							"additionalProperties": false,
+							"properties": {
+								"columns": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 50, "uniqueItems": true },
+								"sort": {
+									"type": "array",
+									"maxItems": 3,
+									"items": {
+										"type": "object",
+										"required": ["column", "mode"],
+										"additionalProperties": false,
+										"properties": {
+											"column": { "$ref": "#/$defs/technicalName" },
+											"mode": { "enum": ["ASC", "DESC"] }
+										}
+									}
+								},
+								"quickFilters": { "type": "array", "items": { "$ref": "#/$defs/technicalName" }, "maxItems": 10, "uniqueItems": true },
+								"opensDetail": { "type": "boolean" }
+							}
+						}
+					]
+				},
+				"settings": {
+					"description": "The features and roadmap items of a roadmap page. Only on roadmap pages.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"features": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 }
+								}
+							}
+						},
+						"roadmap": {
+							"type": "array",
+							"maxItems": 100,
+							"items": {
+								"type": "object",
+								"required": ["title"],
+								"additionalProperties": false,
+								"properties": {
+									"title": { "type": "string", "minLength": 1, "maxLength": 200 },
+									"description": { "type": "string", "maxLength": 2000 },
+									"status": { "enum": ["inProgress", "planned", "done"] }
+								}
+							}
+						}
+					}
+				},
+				"widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true }
+			}
+		},
+		"widget": {
+			"type": "object",
+			"required": ["type", "title", "icon", "description", "layout", "settings", "source"],
+			"additionalProperties": false,
+			"properties": {
+				"type": { "type": "string" },
+				"title": { "type": ["string", "null"] },
+				"icon": { "type": ["string", "null"] },
+				"description": { "type": ["string", "null"] },
+				"layout": {
+					"type": "object",
+					"required": ["x", "y", "width", "height"],
+					"additionalProperties": false,
+					"properties": {
+						"x": { "type": ["integer", "null"], "minimum": 0 },
+						"y": { "type": ["integer", "null"], "minimum": 0 },
+						"width": { "type": ["integer", "null"], "minimum": 1 },
+						"height": { "type": ["integer", "null"], "minimum": 1 }
+					}
+				},
+				"settings": { "type": "object", "description": "The settings of the widget type. The filter of a stat or chart widget is a list of groups of conditions, as a view filter: the conditions of a group all hold, and a row counts when one group does. A condition names its column by technical name, {\"column\", \"operator\", \"value\"}, or a meta column by its id, {\"columnId\", \"operator\", \"value\"}. A manifest made before filter groups may hold a flat list of {\"field\", \"operator\", \"value\"}; it is read as one group." },
+				"source": {
+					"oneOf": [
+						{ "type": "null" },
+						{
+							"type": "object",
+							"required": ["table"],
+							"additionalProperties": false,
+							"properties": {
+								"table": { "$ref": "#/$defs/slug" },
+								"view": { "$ref": "#/$defs/technicalName" }
+							}
+						}
+					]
+				},
+				"parent": {
+					"description": "The tabs widget this widget sits in, by its position in the page's widget list.",
+					"type": "object",
+					"required": ["widget", "tab"],
+					"additionalProperties": false,
+					"properties": {
+						"widget": { "type": ["integer", "null"], "minimum": 0 },
+						"tab": { "type": ["string", "integer", "null"] }
+					}
+				},
+				"groups": { "description": "The groups that see it; left out for everyone, empty for managers of the application only. A group the importing instance lacks keeps it hidden.", "type": "array", "items": { "type": "string", "minLength": 1 }, "maxItems": 50, "uniqueItems": true },
+				"style": {
+					"description": "The theme colours of the widget; left out for none.",
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"background": { "enum": ["primary", "success", "warning", "error", "background-dark", null] },
+						"border": { "enum": ["primary", "success", "warning", "error", "background-dark", null] }
+					}
+				}
+			}
+		},
+		"menuTarget": {
+			"oneOf": [
+				{ "type": "object", "required": ["page"], "additionalProperties": false, "properties": { "page": { "type": "string" } } },
+				{ "type": "object", "required": ["table"], "additionalProperties": false, "properties": { "table": { "$ref": "#/$defs/slug" } } },
+				{ "type": "object", "required": ["table", "view"], "additionalProperties": false, "properties": { "table": { "$ref": "#/$defs/slug" }, "view": { "$ref": "#/$defs/technicalName" } } },
+				{ "type": "object", "required": ["url"], "additionalProperties": false, "properties": { "url": { "type": "string" } } }
+			]
+		}
+	}
+}

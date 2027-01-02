@@ -12,9 +12,10 @@ namespace OCA\Tables\Tests\Unit\Controller;
 use OC\AppFramework\OCS\V2Response;
 use OCA\Tables\AppInfo\Application;
 use OCA\Tables\Controller\RowOCSController;
+use OCA\Tables\Db\ApplicationNodeRelation;
 use OCA\Tables\Db\Column;
-use OCA\Tables\Db\ContextNodeRelation;
 use OCA\Tables\Db\Row2;
+use OCA\Tables\Db\RowLock;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\View;
 use OCA\Tables\Errors\BadRequestError;
@@ -22,13 +23,21 @@ use OCA\Tables\Errors\ConflictError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
+use OCA\Tables\Errors\RowLockedError;
 use OCA\Tables\Errors\RowValidationError;
+use OCA\Tables\Model\AggregateTarget;
 use OCA\Tables\Model\RowDataInput;
 use OCA\Tables\Model\RowListQuery;
 use OCA\Tables\Model\RowObjectInput;
-use OCA\Tables\Service\ContextService;
+use OCA\Tables\Service\AggregateService;
+use OCA\Tables\Service\AggregationService;
+use OCA\Tables\Service\ApplicationService;
+use OCA\Tables\Service\CalendarItemService;
+use OCA\Tables\Service\ContactService;
 use OCA\Tables\Service\FederationService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\RowAuditService;
+use OCA\Tables\Service\RowLockService;
 use OCA\Tables\Service\RowObjectSerializer;
 use OCA\Tables\Service\RowObjectXmlShaper;
 use OCA\Tables\Service\RowQueryResolver;
@@ -39,11 +48,13 @@ use OCA\Tables\Service\ViewService;
 use OCP\AppFramework\Http;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 class RowOCSControllerTest extends TestCase {
+	private AggregationService&MockObject $aggregationService;
 	private const UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e0f';
 	private const TARGET_UUID = '0199e3a0-1f2b-7c3d-8e4f-5a6b7c8d9e10';
 
@@ -51,7 +62,11 @@ class RowOCSControllerTest extends TestCase {
 	private TableService&MockObject $tableService;
 	private FederationService&MockObject $federationService;
 	private RowObjectSerializer&MockObject $rowObjectSerializer;
-	private ContextService&MockObject $contextService;
+	private RowLockService&MockObject $rowLockService;
+	private ContactService&MockObject $contactService;
+	private RowAuditService&MockObject $rowAuditService;
+	private CalendarItemService&MockObject $calendarItemService;
+	private ApplicationService&MockObject $contextService;
 	private ViewService&MockObject $viewService;
 	/** @var array<string, bool> */
 	private array $deniedPermissions = [];
@@ -63,7 +78,13 @@ class RowOCSControllerTest extends TestCase {
 		$this->tableService = $this->createMock(TableService::class);
 		$this->federationService = $this->createMock(FederationService::class);
 		$this->rowObjectSerializer = $this->createMock(RowObjectSerializer::class);
-		$this->contextService = $this->createMock(ContextService::class);
+		$this->rowLockService = $this->createMock(RowLockService::class);
+		$this->contactService = $this->createMock(ContactService::class);
+		$this->contactService->method('resolveCells')->willReturnArgument(0);
+		$this->rowAuditService = $this->createMock(RowAuditService::class);
+		$this->calendarItemService = $this->createMock(CalendarItemService::class);
+		$this->calendarItemService->method('resolveCells')->willReturnArgument(0);
+		$this->contextService = $this->createMock(ApplicationService::class);
 		$this->viewService = $this->createMock(ViewService::class);
 		$permissionsService = $this->createMock(PermissionsService::class);
 		foreach (['canAccessNodeById', 'canCreateRowsById', 'canUpdateRowsByTableId', 'canUpdateRowsByViewId', 'canDeleteRowsByTableId', 'canDeleteRowsByViewId'] as $check) {
@@ -88,7 +109,152 @@ class RowOCSControllerTest extends TestCase {
 			new RowObjectXmlShaper(),
 			new RowQueryResolver(),
 			new RowRelationExtender($this->rowService, $this->rowObjectSerializer),
+			$this->rowLockService,
+			$this->contactService,
+			$this->rowAuditService,
+			$this->calendarItemService,
+			new AggregateService($this->aggregationService = $this->createMock(AggregationService::class), $this->rowService, new RowQueryResolver(), $this->createMock(\OCP\IUserManager::class), $this->createMock(\OCA\Tables\Service\RelationService::class), $this->createMock(\OCA\Tables\Helper\InstanceTimezone::class)),
 		);
+	}
+
+	public function testUpdateOfALockedRowAnswers423WithTheHolder(): void {
+		$this->rowService->method('updateSet')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$response = $this->controller->updateRow('tables', 3, 7, [['columnId' => 1, 'value' => 'x']]);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowSaysWhoHoldsTheLock(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+		$this->rowLockService->method('findActive')->with(7)->willReturn($this->lock('alice'));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowWithoutALockSaysNull(): void {
+		$this->rowService->method('findInNode')->willReturn($this->row(7));
+
+		$response = $this->controller->getRow('tables', 3, 7);
+
+		$this->assertArrayHasKey('lock', $response->getData());
+		$this->assertNull($response->getData()['lock']);
+	}
+
+	public function testLockRowReturnsTheLock(): void {
+		$this->rowLockService->expects($this->once())->method('take')->with(3, 7, 'user1', 60, 'table')->willReturn($this->lock('user1'));
+
+		$response = $this->controller->lockRow('tables', 3, 7, 60);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('user1', $response->getData()['userId']);
+	}
+
+	public function testLockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('take')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->lockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testExtendRowLockAsReaderIsForbidden(): void {
+		$this->rowLockService->method('extend')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->extendRowLock('tables', 3, 7)->getStatus());
+	}
+
+	public function testUnlockRowAsReaderIsForbidden(): void {
+		$this->rowLockService->method('release')->willThrowException(new PermissionError('Locking this row is not allowed.'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->unlockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testLockRowHeldByAnotherAnswers423(): void {
+		$this->rowLockService->method('take')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$this->assertSame(Http::STATUS_LOCKED, $this->controller->lockRow('tables', 3, 7)->getStatus());
+	}
+
+	public function testUnlockRowReleases(): void {
+		$this->rowLockService->expects($this->once())->method('release')->with(3, 7, 'user1', 'table');
+
+		$response = $this->controller->unlockRow('tables', 3, 7);
+
+		$this->assertSame(['lock' => null], $response->getData());
+	}
+
+	public function testLockRowThroughAViewLocksItInTheView(): void {
+		$this->rowLockService->expects($this->once())->method('take')->with(5, 7, 'user1', null, 'view')->willReturn($this->lock('user1'));
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->lockRow('views', 5, 7)->getStatus());
+	}
+
+	public function testDeleteOfALockedRowAnswers423WithTheHolder(): void {
+		$this->rowService->method('delete')->willThrowException(new RowLockedError($this->lock('alice')));
+
+		$response = $this->controller->deleteRow('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_LOCKED, $response->getStatus());
+		$this->assertSame('alice', $response->getData()['lock']['userId']);
+	}
+
+	public function testGetRowsSaysWhoHoldsTheLockOfEachRow(): void {
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7), $this->row(8)], 'total' => 2, 'extendColumnIds' => []]);
+		$this->rowLockService->method('findActiveForRows')->with([7, 8])->willReturn([7 => $this->lock('alice')]);
+
+		$results = $this->controller->getRows('views', 5)->getData()['results'];
+
+		$this->assertSame('alice', $results[0]['lock']['userId']);
+		$this->assertNull($results[1]['lock']);
+	}
+
+	public function testGetRowsInTheObjectShapeSaysWhoHoldsTheLock(): void {
+		$this->rowService->method('findPage')->willReturn(['rows' => [$this->row(7)], 'total' => 1, 'extendColumnIds' => []]);
+		$this->rowObjectSerializer->method('serializeAll')->willReturn([['@self' => ['id' => 7, 'uuid' => self::UUID]]]);
+		$this->rowLockService->method('findActiveForRows')->willReturn([7 => $this->lock('alice')]);
+
+		$results = $this->controller->getRows('tables', 3, shape: 'object')->getData()['results'];
+
+		$this->assertSame('alice', $results[0]['@self']['lockedBy']);
+		$this->assertSame('2026-12-19T10:05:00+00:00', $results[0]['@self']['lockedUntil']);
+	}
+
+	public function testGetRowAuditPassesTheViewAndThePage(): void {
+		$page = ['results' => [], 'total' => 0, 'limit' => 10, 'page' => 2, 'pages' => 1];
+		$this->rowAuditService->expects($this->once())->method('findPage')->with(7, null, 5, 'user1', 2, 10)->willReturn($page);
+
+		$response = $this->controller->getRowAudit('views', 5, 7, 2, 10);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($page, $response->getData());
+	}
+
+	public function testGetRowAuditOfAnUnreadableRowIsNotFound(): void {
+		$this->rowAuditService->method('findPage')->willThrowException(new NotFoundError('Row not found.'));
+
+		$response = $this->controller->getRowAudit('tables', 3, 7);
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
+	}
+
+	public function testGetRowAuditWithAnInvalidPageIsABadRequest(): void {
+		$this->rowAuditService->method('findPage')->willThrowException(new BadRequestError('page and limit must be at least 1.'));
+
+		$response = $this->controller->getRowAudit('tables', 3, 7, 0);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+	}
+
+	private function lock(string $userId): RowLock {
+		$lock = new RowLock();
+		$lock->setRowId(7);
+		$lock->setTableId(3);
+		$lock->setUserId($userId);
+		$lock->setExpiresAt(new \DateTime('2026-12-19T10:05:00+00:00'));
+		return $lock;
 	}
 
 	private function row(int $rowId): Row2 {
@@ -130,9 +296,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider shapeAndFormat
-	 */
+	#[DataProvider('shapeAndFormat')]
 	public function testRelationFilterAndSortDoNotDependOnTheShape(?string $shape, string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->expects($this->once())
@@ -207,6 +371,51 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->getRows('views', 5)->getStatus());
 	}
 
+	public function testAggregateCountsTheRowsOfAView(): void {
+		$target = new AggregateTarget(3, [], [], 'user1', false, 'user1');
+		$this->aggregationService->expects($this->once())->method('resolveTarget')->with(null, 5, null, null, 'user1')->willReturn($target);
+		$this->aggregationService->method('value')->with($target, [])->willReturn(['rows' => 7, 'columns' => []]);
+
+		$response = $this->controller->aggregate('views', 5);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame(['aggregate' => 'count', 'field' => null, 'value' => 7, 'rows' => 7, 'format' => null], $response->getData());
+	}
+
+	public function testAggregateWithGroupByGivesAValuePerGroup(): void {
+		$status = new \OCA\Tables\Db\Column();
+		$status->setId(5);
+		$status->setTechnicalName('status');
+		$status->setType('text');
+		$target = new AggregateTarget(3, [5 => $status], [], 'user1', false, 'user1');
+		$this->aggregationService->method('resolveTarget')->with(3, null, null, null, 'user1')->willReturn($target);
+		$this->aggregationService->method('grouped')->willReturn([['key' => 'open', 'label' => null, 'type' => null, 'rows' => 4, 'columns' => []]]);
+
+		$response = $this->controller->aggregate('tables', 3, 'count', null, null, null, 'status');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([['keys' => ['open'], 'labels' => ['open'], 'value' => 4]], $response->getData()['groups']);
+	}
+
+	public function testAggregateIsForbiddenWithoutReadAccess(): void {
+		$this->aggregationService->method('resolveTarget')->willThrowException(new PermissionError('no read access to table id = 3'));
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->aggregate('tables', 3)->getStatus());
+	}
+
+	public function testAggregateRejectsAnUnknownAggregate(): void {
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3, 'median', 'price')->getStatus());
+	}
+
+	public function testAggregateIsNotSupportedOnAFederatedTable(): void {
+		$this->federationService->method('isNodeFederated')->with(3, 'table')->willReturn(true);
+		$this->aggregationService->expects($this->never())->method('resolveTarget');
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->aggregate('tables', 3)->getStatus());
+	}
+
 	public function testGetRowFindsTheRowWithinTheTable(): void {
 		$this->rowService->expects($this->once())
 			->method('findInNode')
@@ -265,7 +474,8 @@ class RowOCSControllerTest extends TestCase {
 
 		$data = $this->controller->getRows('tables', 3, shape: 'object')->getData();
 
-		$this->assertSame([['name' => 'Alice'], ['name' => 'Bob']], $data['results']);
+		$unlocked = ['@self' => ['lockedBy' => null, 'lockedUntil' => null]];
+		$this->assertSame([['name' => 'Alice'] + $unlocked, ['name' => 'Bob'] + $unlocked], $data['results']);
 	}
 
 	/**
@@ -279,9 +489,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testObjectShapeIsReadAsXmlForAnXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
@@ -308,9 +516,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame('true', (string)$xml->data->age['nil']);
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testAnObjectShapeWriteIsAnsweredAsXmlForAnXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->expects($this->once())->method('create')->willReturn($this->row(7));
@@ -331,23 +537,21 @@ class RowOCSControllerTest extends TestCase {
 		$object = ['@self' => ['id' => 7, 'uuid' => self::UUID, 'updatedBy' => null], 'done' => true, 'age' => null];
 		$this->rowObjectSerializer->method('serialize')->willReturn($object);
 
+		$object['@self']['lockedBy'] = null;
+		$object['@self']['lockedUntil'] = null;
 		$this->assertSame($object, $this->controller->getRow('tables', 3, 7, 'object')->getData());
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testTheCellsShapeIsNotShapedForXml(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->row(7));
 		$this->rowObjectSerializer->expects($this->never())->method('serialize');
 
-		$this->assertSame($this->row(7)->jsonSerialize(), $this->controller->getRow('tables', 3, 7, 'cells')->getData());
+		$this->assertSame($this->row(7)->jsonSerialize() + ['lock' => null], $this->controller->getRow('tables', 3, 7, 'cells')->getData());
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testInvalidValuesAreNamedInTheXmlResponse(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('create')->willThrowException(new RowValidationError(['age' => 'Expected a number.', 'first name' => 'There is no column with this technical name.']));
@@ -467,9 +671,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nodeCollection
-	 */
+	#[DataProvider('nodeCollection')]
 	public function testObjectShapeIsRefusedOnAFederatedNode(string $nodeCollection): void {
 		$this->federationService->method('isNodeFederated')->willReturn(true);
 		$this->federationService->expects($this->never())->method('updateRow');
@@ -479,9 +681,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $this->controller->createRow($nodeCollection, 3, ['name' => 'Bob'], 'object')->getStatus());
 	}
 
-	/**
-	 * @dataProvider nodeCollection
-	 */
+	#[DataProvider('nodeCollection')]
 	public function testFederationIsLookedUpOncePerWrite(string $nodeCollection): void {
 		$this->federationService->expects($this->exactly(2))->method('isNodeFederated')->willReturn(false);
 		$this->rowService->method('create')->willReturn($this->row(7));
@@ -548,9 +748,7 @@ class RowOCSControllerTest extends TestCase {
 		$this->assertSame('Bob', $data['dataByAlias']['owner']['value']['name']);
 	}
 
-	/**
-	 * @dataProvider xmlResponseFormat
-	 */
+	#[DataProvider('xmlResponseFormat')]
 	public function testAnExtendedRelationIsANestedRowInXml(?string $format): void {
 		$this->responseFormat = $format;
 		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
@@ -595,9 +793,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidExtend
-	 */
+	#[DataProvider('invalidExtend')]
 	public function testGetRowRefusesAnInvalidExtend(string $extend, string $message): void {
 		$this->rowService->method('findInNode')->willReturn($this->taskWithOwner());
 		$this->rowService->expects($this->never())->method('findReadableRows');
@@ -615,7 +811,7 @@ class RowOCSControllerTest extends TestCase {
 	}
 
 	private function contextNode(int $nodeType, int $nodeId): void {
-		$nodeRelation = new ContextNodeRelation();
+		$nodeRelation = new ApplicationNodeRelation();
 		$nodeRelation->setNodeType($nodeType);
 		$nodeRelation->setNodeId($nodeId);
 		$this->contextService->method('resolveNode')->with('crm', 'clients', 'user1')->willReturn($nodeRelation);
@@ -689,9 +885,7 @@ class RowOCSControllerTest extends TestCase {
 		return $cases;
 	}
 
-	/**
-	 * @dataProvider resolveNodeFailureProvider
-	 */
+	#[DataProvider('resolveNodeFailureProvider')]
 	public function testContextRouteReportsAFailedSlugLookupWithoutTouchingRows(\Closure $call, \Exception $failure, int $expectedStatus): void {
 		$this->contextService->method('resolveNode')->with('crm', 'clients', 'user1')->willThrowException($failure);
 		foreach (['findAllByTable', 'findAllByView', 'findInNode', 'create', 'updateSet', 'delete'] as $method) {
@@ -849,9 +1043,7 @@ class RowOCSControllerTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider deniedContextRouteProvider
-	 */
+	#[DataProvider('deniedContextRouteProvider')]
 	public function testContextRouteIsForbiddenWithoutTheRowPermissionAlsoOnAFederatedNode(int $nodeType, string $deniedCheck, \Closure $call): void {
 		$this->contextNode($nodeType, 3);
 		$this->deniedPermissions[$deniedCheck] = true;

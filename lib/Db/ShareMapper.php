@@ -208,6 +208,23 @@ class ShareMapper extends QBMapper {
 	}
 
 	/**
+	 * Deletes the shares of the given nodes of one node type.
+	 *
+	 * @param list<int> $nodeIds
+	 * @throws Exception
+	 */
+	public function deleteByNodeIds(array $nodeIds, string $nodeType): void {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->table)
+			->where($qb->expr()->in('node_id', $qb->createParameter('nodeIds')))
+			->andWhere($qb->expr()->eq('node_type', $qb->createNamedParameter($nodeType, IQueryBuilder::PARAM_STR)));
+		foreach (array_chunk($nodeIds, Application::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('nodeIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
+	}
+
+	/**
 	 * @param int[] $tableIds
 	 * @param int[] $contextIds
 	 *
