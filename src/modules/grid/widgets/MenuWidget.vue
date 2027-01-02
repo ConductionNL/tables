@@ -16,7 +16,7 @@
 				compact
 				one-line>
 				<template v-if="editable" #indicator>
-					<LimitedMarker :groups="entry.item.groups ?? []" />
+					<LimitedMarker :groups="entry.item.groups ?? null" />
 				</template>
 				<template v-if="editable" #actions>
 					<NcActionButton :data-cy="'menuItemGroupsOpen-' + entry.id" @click="editing = entry.item">
@@ -38,7 +38,7 @@
 					{{ entry.title }}
 				</NcButton>
 				<template v-if="editable">
-					<LimitedMarker :groups="entry.item.groups ?? []" />
+					<LimitedMarker :groups="entry.item.groups ?? null" />
 					<NcButton variant="tertiary"
 						:aria-label="t('tables', 'Who sees {title}', { title: entry.title })"
 						:data-cy="'menuItemGroupsOpen-' + entry.id"

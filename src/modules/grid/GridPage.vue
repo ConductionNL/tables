@@ -9,7 +9,7 @@
 				<h2 class="grid-page__title" data-cy="gridPageTitle">
 					<NamedIcon v-if="page.icon" :name="page.icon" :size="20" />
 					{{ title }}
-					<LimitedMarker :groups="page.groups ?? []" />
+					<LimitedMarker :groups="page.groups ?? null" />
 				</h2>
 				<p v-if="page.description" class="grid-page__description">
 					{{ page.description }}
@@ -123,7 +123,7 @@ import AddWidget from '../modals/AddWidget.vue'
 import LimitedMarker from '../../shared/components/ncGroupsField/LimitedMarker.vue'
 import NamedIcon from '../../shared/components/ncIconPicker/NamedIcon.vue'
 import { useTablesStore } from '../../store/store.js'
-import { GRID_COLUMNS, GRID_MIN_WIDTH, changedWidgetGroups, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
+import { GRID_COLUMNS, GRID_MIN_WIDTH, cloneGrid, contextPages, detailPageForTable, findWidgetType, gridToWidgets, isStartPage, levelLayout, mergeLayout, movedItem, nextFreeRow, pageTitle, pageToGrid, releaseRemovedTabs, sortedLayout, widgetTabs, widgetTarget } from './gridLayout.js'
 import { WIDGET_TYPE_DATA } from './widgetRegistry.js'
 import { applyUserLayout, pageLayoutOf, preferencesFrom, userLayoutFrom, withPageLayout } from './userLayout.js'
 
@@ -309,7 +309,7 @@ export default {
 		window.removeEventListener('beforeunload', this.warnBeforeUnload)
 	},
 	methods: {
-		...mapActions(useTablesStore, ['updateContextPage', 'setContextWidgetGroups', 'loadWidgetTypes']),
+		...mapActions(useTablesStore, ['updateContextPage', 'loadWidgetTypes']),
 		/**
 		 * The detail page route of a row shown in a data widget. A row of a view opens on the
 		 * detail page of the view's table.
@@ -627,21 +627,13 @@ export default {
 			const sent = this.draftGrid
 			// Which types carry a source comes from the server
 			await this.loadWidgetTypes()
-			let page = await this.updateContextPage({
+			// the groups of the widgets go along, so the page and who sees each widget are saved together or not at all
+			const page = await this.updateContextPage({
 				contextId: this.context.id,
 				pageId: this.page.id,
 				// the version this edit started from, so a save by someone else in between is not undone
-				data: { widgets: gridToWidgets(sent, this.widgetTypes), version: this.page.version },
+				data: { widgets: gridToWidgets(sent, this.page), version: this.page.version },
 			})
-			// The groups of a widget have their own route; only saved widgets have them
-			if (page) {
-				const saved = new Set((page.widgets ?? []).map(widget => widget.id))
-				for (const widget of changedWidgetGroups(this.page, sent)) {
-					if (saved.has(widget.id)) {
-						page = (await this.setContextWidgetGroups({ contextId: this.context.id, pageId: this.page.id, widgetId: widget.id, groups: widget.groups })) ?? page
-					}
-				}
-			}
 			this.saving = false
 			// A failed save is already reported by the store
 			if (page) {

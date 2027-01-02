@@ -72,6 +72,7 @@
 			<GroupsField v-if="page"
 				v-model="groups"
 				:label="t('tables', 'Visible to')"
+				:limited-to-none="Array.isArray(page.groups) && page.groups.length === 0"
 				data-cy="contextPageGroups" />
 		</div>
 		<template #actions>
