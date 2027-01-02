@@ -30,8 +30,8 @@
 				collapse-description
 				@create-column="createColumn"
 				@import="openImportModal"
-				@download-csv="downloadCSV(rows)"
-				@download-filtered-csv="downloadCSV"
+				@download-csv="downloadCSV(null, false)"
+				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
 				@update:view-setting="setting => viewSetting = setting" />
@@ -44,8 +44,8 @@
 				@create-column="createColumn"
 				@import="openImportModal"
 				@import-scheme="openImportSchemeModal"
-				@download-csv="downloadCSV(rows)"
-				@download-filtered-csv="downloadCSV"
+				@download-csv="downloadCSV(null, false)"
+				@download-filtered-csv="rows => downloadCSV(rows, true)"
 				@toggle-share="openSidebar('tables:sidebar:sharing', 'sharing')"
 				@show-integration="openSidebar('tables:sidebar:integration', 'integration')"
 				@update:view-setting="setting => viewSetting = setting" />
@@ -59,6 +59,9 @@
 					@update:page="goToPage" />
 				<span class="data-widget__pager-text" aria-live="polite">
 					{{ n('tables', 'Page {page} of {pages}, {total} row', 'Page {page} of {pages}, {total} rows', total, { page, pages: Math.max(pages, 1), total }) }}
+				</span>
+				<span v-if="hasPageOnlyFilters" class="data-widget__pager-text" data-cy="dataWidgetPageOnlyFilters">
+					{{ t('tables', 'Some filters apply to the rows of this page only.') }}
 				</span>
 			</div>
 		</template>
@@ -81,7 +84,7 @@ import { useDataStore } from '../../../store/data.js'
 import exportTableMixin from '../../../shared/components/ncTable/mixins/exportTableMixin.js'
 import { Filters } from '../../../shared/components/ncTable/mixins/filter.js'
 import { presetViewSetting, withQuickFilters } from '../../../shared/utils/viewSetting.js'
-import { DEFAULT_PAGE_SIZE, rowsListingParams } from '../../../shared/api/rowsListing.js'
+import { DEFAULT_PAGE_SIZE, listingSorting, pageOnlyFilters, rowsListingParams } from '../../../shared/api/rowsListing.js'
 import { rowChangesOf } from './rowChanges.js'
 
 /**
@@ -201,6 +204,9 @@ export default {
 				: this.tables.find(table => table.id === this.targetId) ?? null
 		},
 		columns() {
+			if (!this.targetId) {
+				return []
+			}
 			return this.getColumns(this.isView, this.targetId) ?? []
 		},
 		// The table or view as the widget shows it: a title field of the widget that is a column of
@@ -228,10 +234,14 @@ export default {
 		rowChanges() {
 			return rowChangesOf(this.target)
 		},
+		// Filters the rows listing cannot express, which the table applies to the rows of the page
+		hasPageOnlyFilters() {
+			return pageOnlyFilters(this.viewSetting?.filter, this.columns).length > 0
+		},
 		// What the server sorts, searches and filters the page by; the view's own filter and sort are its base
 		pageQueryKey() {
 			return JSON.stringify({
-				sorting: this.viewSetting?.sorting ?? null,
+				sorting: listingSorting(this.viewSetting),
 				search: this.viewSetting?.searchString ?? '',
 				filters: this.viewSetting?.filter ?? [],
 			})
@@ -240,7 +250,7 @@ export default {
 	watch: {
 		pageQueryKey(key, previous) {
 			if (key !== previous && this.element) {
-				this.loadPage(1)
+				this.loadPage(1).catch(() => {})
 			}
 		},
 		rowChanges() {
@@ -379,7 +389,7 @@ export default {
 					query: rowsListingParams({
 						page,
 						limit: this.pageSize,
-						sorting: this.viewSetting?.sorting ?? null,
+						sorting: listingSorting(this.viewSetting),
 						search: this.viewSetting?.searchString ?? '',
 						filters: this.viewSetting?.filter ?? [],
 						columns: this.columns,
@@ -390,7 +400,10 @@ export default {
 					return
 				}
 				if (result === null) {
-					// The store already reported the error
+					// The store already reported the error; the rows of an earlier query are not shown under it
+					this.pageRows = []
+					this.pages = 0
+					this.total = 0
 					throw new Error('The rows could not be read')
 				}
 				this.pageRows = result.results ?? []
@@ -466,10 +479,13 @@ export default {
 		},
 		/**
 		 * Downloads rows of the shown table or view as CSV, after checking the user may still read it.
+		 * The widget holds one page, so every row of the table or view, or every row that matches,
+		 * is read from the server.
 		 *
-		 * @param {Array} rows the rows to download
+		 * @param {Array|null} rows the rows to download, or null to read them from the server
+		 * @param {boolean} matching with null rows: only the rows that match the search and filters
 		 */
-		async downloadCSV(rows) {
+		async downloadCSV(rows, matching) {
 			const access = await this.validateExportAccess({ id: this.element.id, isView: this.isView })
 			if (!access?.ok) {
 				if (access?.reason === 'NO_ACCESS') {
@@ -477,7 +493,12 @@ export default {
 				}
 				return
 			}
-			this.downloadCsv(rows, this.columns, this.element.title)
+			try {
+				const exported = rows ?? await this.serverRowsToExport(this.target, this.viewSetting, this.columns, matching)
+				this.downloadCsv(exported, this.columns, this.element.title)
+			} catch {
+				showError(t('tables', 'The rows could not be exported.'))
+			}
 		},
 		/**
 		 * Opens a tab of the sidebar for the shown table or view, which the sidebar shows as the

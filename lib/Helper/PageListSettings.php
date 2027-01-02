@@ -93,6 +93,30 @@ final class PageListSettings {
 	}
 
 	/**
+	 * The settings with their column ids swapped for the ids they map to, as after an import.
+	 * A column without a new id is left out.
+	 *
+	 * @param TablesPageList $settings
+	 * @param array<array-key, int> $newIds new column ids by old column id
+	 * @return TablesPageList
+	 */
+	public static function withColumnsMapped(array $settings, array $newIds): array {
+		$map = static fn (array $ids): array => array_values(array_unique(array_map(static fn (int $id): int => $newIds[$id], array_filter($ids, static fn (int $id): bool => isset($newIds[$id])))));
+		$sort = [];
+		foreach ($settings['sort'] as $rule) {
+			if (isset($newIds[$rule['columnId']])) {
+				$sort[] = ['columnId' => $newIds[$rule['columnId']], 'mode' => $rule['mode']];
+			}
+		}
+		return [
+			'columns' => $map($settings['columns']),
+			'sort' => $sort,
+			'quickFilters' => $map($settings['quickFilters']),
+			'opensDetail' => $settings['opensDetail'],
+		];
+	}
+
+	/**
 	 * @param TablesPageList|null $settings
 	 * @throws \JsonException
 	 */

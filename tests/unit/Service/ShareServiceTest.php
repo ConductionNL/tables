@@ -131,25 +131,89 @@ class ShareServiceTest extends TestCase {
 		$this->assertSame('gone', $shares[0]->getReceiverDisplayName());
 	}
 
-	public function testCreateContextShareGivesTheRecipientAllRights(): void {
-		$this->mapper->method('insert')->willReturnCallback(fn (Share $share) => $share);
+	public function testAnApplicationShareIsCreatedWithTheRequestedRightsInOneWrite(): void {
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+		$this->mapper->expects($this->never())->method('update');
 
-		$share = $this->shareService->create(
-			new ShareCreate(
-				1,
-				'context',
-				'user1',
-				'user',
-				true, true, true, true, true,
-				0
-			)
-		);
+		$share = $this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, false, false, false, false, 0));
+
+		$this->assertTrue($share->getPermissionRead());
+		$this->assertFalse($share->getPermissionCreate());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+		$this->assertFalse($share->getPermissionManage());
+	}
+
+	public function testABuilderWithRestrictedSharingCreatesTheApplicationShareWithTheRequestedRights(): void {
+		$this->shareManager->method('sharingDisabledForUser')->willReturn(true);
+		$this->mapper->expects($this->once())->method('insert')->willReturnCallback(fn (Share $share) => $share);
+		$this->mapper->expects($this->never())->method('update');
+
+		$share = $this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, false, false, false, 0));
 
 		$this->assertTrue($share->getPermissionRead());
 		$this->assertTrue($share->getPermissionCreate());
-		$this->assertTrue($share->getPermissionUpdate());
-		$this->assertTrue($share->getPermissionDelete());
-		$this->assertFalse($share->getPermissionManage());
+		$this->assertFalse($share->getPermissionUpdate());
+		$this->assertFalse($share->getPermissionDelete());
+	}
+
+	public function testAnApplicationShareIsNeverCreatedWithManage(): void {
+		$this->mapper->expects($this->never())->method('insert');
+
+		$this->expectException(PermissionError::class);
+		$this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, true, true, true, 0));
+	}
+
+	/**
+	 * @param array<string, bool> $flags
+	 */
+	private function exportedApplicationShare(array $flags): array {
+		return array_merge([
+			'nodeType' => 'context',
+			'nodeId' => 4,
+			'receiver' => 'user1',
+			'receiverType' => 'user',
+			'displayMode' => 1,
+		], $flags);
+	}
+
+	public function testAnImportedApplicationShareKeepsItsRights(): void {
+		$inserted = [];
+		$this->mapper->method('insert')->willReturnCallback(function (Share $share) use (&$inserted) {
+			$inserted[] = $share;
+			return $share;
+		});
+
+		$this->shareService->importShare(9, $this->exportedApplicationShare([
+			'permissionRead' => true, 'permissionCreate' => false, 'permissionUpdate' => true, 'permissionDelete' => false, 'permissionManage' => false,
+		]), 'admin');
+
+		$this->assertCount(1, $inserted);
+		$this->assertSame(9, $inserted[0]->getNodeId());
+		$this->assertTrue($inserted[0]->getPermissionRead());
+		$this->assertFalse($inserted[0]->getPermissionCreate());
+		$this->assertTrue($inserted[0]->getPermissionUpdate());
+		$this->assertFalse($inserted[0]->getPermissionDelete());
+		$this->assertFalse($inserted[0]->getPermissionManage());
+	}
+
+	public function testAnImportedApplicationShareDropsTheManageFlagAndNothingElseWidens(): void {
+		$inserted = [];
+		$this->mapper->method('insert')->willReturnCallback(function (Share $share) use (&$inserted) {
+			$inserted[] = $share;
+			return $share;
+		});
+
+		$this->shareService->importShare(9, $this->exportedApplicationShare([
+			'permissionRead' => true, 'permissionManage' => true,
+		]), 'admin');
+
+		$this->assertCount(1, $inserted);
+		$this->assertTrue($inserted[0]->getPermissionRead());
+		$this->assertFalse($inserted[0]->getPermissionCreate());
+		$this->assertFalse($inserted[0]->getPermissionUpdate());
+		$this->assertFalse($inserted[0]->getPermissionDelete());
+		$this->assertFalse($inserted[0]->getPermissionManage());
 	}
 
 	private function createTableShare(): Share {
@@ -197,7 +261,7 @@ class ShareServiceTest extends TestCase {
 				'permissions' => ['read' => true, 'create' => true, 'update' => true, 'delete' => true, 'manage' => false],
 			]);
 
-		$this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, true, true, true, 0));
+		$this->shareService->create(new ShareCreate(1, 'context', 'user1', 'user', true, true, true, true, false, 0));
 	}
 
 	public function testUpdatePermissionLogsNewPermissions(): void {
@@ -262,7 +326,7 @@ class ShareServiceTest extends TestCase {
 		$this->shareService->updatePermission(1, ['manage' => true]);
 	}
 
-	public function testAManagerOfTheApplicationNarrowsTheRightsOfOneRecipient(): void {
+	private function fullApplicationShare(): Share {
 		$share = new Share();
 		$share->setId(1);
 		$share->setNodeType('context');
@@ -273,18 +337,32 @@ class ShareServiceTest extends TestCase {
 		$share->setPermissionCreate(true);
 		$share->setPermissionUpdate(true);
 		$share->setPermissionDelete(true);
-		$share->setPermissionManage(true);
-		$this->mapper->method('find')->willReturn($share);
+		$share->setPermissionManage(false);
+		return $share;
+	}
+
+	public function testAManagerOfTheApplicationNarrowsTheRightsOfOneRecipient(): void {
+		$this->mapper->method('find')->willReturn($this->fullApplicationShare());
 		$this->mapper->method('update')->willReturnArgument(0);
 		$this->permissionsService->method('canManageElementById')->with(9, 'context')->willReturn(true);
 
-		$updated = $this->shareService->updatePermission(1, ['create' => false, 'update' => false, 'delete' => false, 'manage' => false]);
+		$updated = $this->shareService->updatePermission(1, ['create' => false, 'update' => false, 'delete' => false]);
 
 		self::assertTrue($updated->getPermissionRead());
 		self::assertFalse($updated->getPermissionCreate());
 		self::assertFalse($updated->getPermissionUpdate());
 		self::assertFalse($updated->getPermissionDelete());
 		self::assertFalse($updated->getPermissionManage());
+	}
+
+	public function testAManagerOfTheApplicationCannotGiveARecipientManage(): void {
+		$this->mapper->method('find')->willReturn($this->fullApplicationShare());
+		$this->permissionsService->method('canManageElementById')->willReturn(true);
+		$this->mapper->expects($this->never())->method('update');
+		$this->auditLogService->expects($this->never())->method('log');
+
+		$this->expectException(PermissionError::class);
+		$this->shareService->updatePermission(1, ['manage' => true]);
 	}
 
 	public function testIsPublicShareAccessibleReturnsTrueWhenSenderCanShare(): void {

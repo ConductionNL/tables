@@ -74,21 +74,34 @@ function selectionOptionId(columns, columnId, value) {
 }
 
 /**
- * The filter parameter of the rows listing for the filters chosen in the table's column menu.
+ * The sort rules a server paged table is read in: the sort a list page or the saved sort of
+ * the table gives, which the table also shows first, else the sort the viewer picked.
  *
- * A filter becomes filter[field][operator]=value. Filters the listing cannot express are left
- * out: a list of values, a magic value such as @my-name, and a second filter with the same
- * field and operator; the table still applies those to the rows of the page.
+ * @param {object} viewSetting The view setting of the table
+ * @return {Array|null} Sort rules as the view setting holds them; null without any
+ */
+export function listingSorting(viewSetting) {
+	if (viewSetting?.presetSorting?.length > 0) {
+		return viewSetting.presetSorting
+	}
+	return viewSetting?.sorting?.length > 0 ? viewSetting.sorting : null
+}
+
+/**
+ * Splits the filters chosen in the table's column menu into those the rows listing takes and
+ * those it cannot express: a list of values, a magic value such as @my-name, and a second
+ * filter with the same field and operator.
  *
  * A selection column is filtered by the id of an option: a label the user typed or picked
  * is replaced by the id of the option with that label, and @selection-id-7 by 7.
  *
- * @param {Array<{columnId: number, operator: {id: string}, value: string|Array}>} filters Filters as the view setting holds them
- * @param {Array<{id: number, type?: string, subtype?: string, selectionOptions?: Array<{id: number, label: string}>}>} [columns] The columns of the table, to find the options of a selection column
- * @return {object|null} The filters by field and operator; null without any the listing takes
+ * @param {Array} filters Filters as the view setting holds them
+ * @param {Array} columns The columns of the table, to find the options of a selection column
+ * @return {{filter: object, pageOnly: Array}} The listing's filters by field and operator, and the filters left out
  */
-export function filterParameter(filters, columns = []) {
+function splitFilters(filters, columns) {
 	const filter = {}
+	const pageOnly = []
 	for (const rule of filters ?? []) {
 		const operator = rule?.operator?.id
 		if (rule?.columnId === null || rule?.columnId === undefined || !operator) {
@@ -96,20 +109,50 @@ export function filterParameter(filters, columns = []) {
 		}
 		const rawValue = rule.value ?? ''
 		if (typeof rawValue !== 'string') {
+			pageOnly.push(rule)
 			continue
 		}
 		const value = selectionOptionId(columns, rule.columnId, rawValue) ?? rawValue
 		if (value.startsWith('@') || (isOptionColumn(columns, rule.columnId) && !/^\d+$/.test(value) && value !== '')) {
+			pageOnly.push(rule)
 			continue
 		}
 		const field = META_SORT_FIELDS[rule.columnId] ?? String(rule.columnId)
 		filter[field] = filter[field] ?? {}
 		if (operator in filter[field]) {
+			pageOnly.push(rule)
 			continue
 		}
 		filter[field][operator] = value
 	}
+	return { filter, pageOnly }
+}
+
+/**
+ * The filter parameter of the rows listing for the filters chosen in the table's column menu.
+ *
+ * A filter becomes filter[field][operator]=value. The filters the listing cannot express are
+ * left out, see pageOnlyFilters.
+ *
+ * @param {Array<{columnId: number, operator: {id: string}, value: string|Array}>} filters Filters as the view setting holds them
+ * @param {Array<{id: number, type?: string, subtype?: string, selectionOptions?: Array<{id: number, label: string}>}>} [columns] The columns of the table, to find the options of a selection column
+ * @return {object|null} The filters by field and operator; null without any the listing takes
+ */
+export function filterParameter(filters, columns = []) {
+	const { filter } = splitFilters(filters, columns)
 	return Object.keys(filter).length > 0 ? filter : null
+}
+
+/**
+ * The filters the rows listing cannot express; a server paged table applies them to the rows
+ * of the page it shows.
+ *
+ * @param {Array} filters Filters as the view setting holds them
+ * @param {Array} [columns] The columns of the table
+ * @return {Array} The filters filterParameter leaves out
+ */
+export function pageOnlyFilters(filters, columns = []) {
+	return splitFilters(filters, columns).pageOnly
 }
 
 /**
@@ -148,6 +191,9 @@ export function rowsListingParams({ page = 1, limit = DEFAULT_PAGE_SIZE, sorting
 	return params
 }
 
+/** The most rows the rows listing returns in one page. */
+export const MAX_PAGE_SIZE = 500
+
 /**
  * Read one page of rows of a table or view through the api/2 rows listing.
  *
@@ -167,4 +213,25 @@ export async function fetchRowsPage(target, request) {
 		pages: data.pages ?? 0,
 		limit: data.limit ?? request.limit ?? DEFAULT_PAGE_SIZE,
 	}
+}
+
+/**
+ * Read every row of a table or view that matches a request, page by page at the listing's
+ * largest page size.
+ *
+ * @param {{type: 'table'|'view', id: number}} target The table or view
+ * @param {object} request See rowsListingParams; page and limit are set here
+ * @return {Promise<Array>} The rows in the listing's order
+ */
+export async function fetchAllRows(target, request) {
+	const rows = []
+	let page = 1
+	let pages = 1
+	do {
+		const result = await fetchRowsPage(target, { ...request, page, limit: MAX_PAGE_SIZE })
+		rows.push(...result.rows)
+		pages = result.pages
+		page++
+	} while (page <= pages)
+	return rows
 }
