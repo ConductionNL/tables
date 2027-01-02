@@ -177,8 +177,9 @@ class ApplicationService {
 		}
 		$pages = $context->getPages() ?? [];
 		foreach ($limited as $pageId => $stored) {
-			if (isset($pages[$pageId]) && is_array($pages[$pageId])) {
-				$pages[$pageId]['groups'] = GroupVisibility::decode($stored) ?? [];
+			$groups = GroupVisibility::decode($stored);
+			if ($groups !== null && isset($pages[$pageId]) && is_array($pages[$pageId])) {
+				$pages[$pageId]['groups'] = $groups;
 			}
 		}
 		$context->setPages($pages);

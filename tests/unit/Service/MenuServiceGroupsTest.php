@@ -168,7 +168,7 @@ class MenuServiceGroupsTest extends TestCase {
 		$this->service->setGroups(7, 2, ['intake', 'ghosts'], 'alice');
 	}
 
-	public function testADeletedGroupLeavesEveryListAndAnItemWithoutGroupsIsShownToEveryone(): void {
+	public function testADeletedGroupLeavesEveryListAndAnItemWithoutGroupsLeftStaysHidden(): void {
 		$both = $this->item(1, null, 'https://a.example', ['intake', 'managers']);
 		$only = $this->item(2, null, 'https://b.example', ['managers']);
 		$lookalike = $this->item(3, null, 'https://c.example', ['managers-old']);
@@ -183,7 +183,8 @@ class MenuServiceGroupsTest extends TestCase {
 
 		$this->assertSame([1, 2], $updated);
 		$this->assertSame(['intake'], $both->getGroupsList());
-		$this->assertNull($only->getGroupsList());
+		$this->assertSame([], $only->getGroupsList());
+		$this->assertSame('[]', $only->getVisibleGroups());
 		$this->assertSame(['managers-old'], $lookalike->getGroupsList());
 	}
 

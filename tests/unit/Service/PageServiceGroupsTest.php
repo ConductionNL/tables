@@ -154,16 +154,32 @@ class PageServiceGroupsTest extends TestCase {
 		$this->service->setGroups(3, 5, ['ghosts'], 'alice');
 	}
 
-	public function testADeletedGroupLeavesEveryPage(): void {
+	public function testADeletedGroupLeavesEveryPageAndAPageWithoutGroupsLeftStaysHidden(): void {
 		$both = $this->page(6, ['intake', 'managers']);
 		$only = $this->page(7, ['managers']);
 		$this->pageMapper->method('findLimitedToGroup')->with('managers')->willReturn([$both, $only]);
 		$this->pageMapper->expects($this->exactly(2))->method('update')->willReturnArgument(0);
+		$this->widgetService->expects($this->once())->method('removeGroup')->with('managers');
 
 		$this->service->removeGroup('managers');
 
 		$this->assertSame(['intake'], $both->getGroupsList());
-		$this->assertNull($only->getGroupsList());
+		$this->assertSame([], $only->getGroupsList());
+		$this->assertSame('[]', $only->getVisibleGroups());
+	}
+
+	public function testAPageLimitedToNoGroupIsNotFoundForAMemberAndShownToAManager(): void {
+		$this->page = $this->page(5, []);
+		$this->userHelper->method('getGroupIdsForUser')->willReturn(['intake', 'managers']);
+
+		try {
+			$this->service->find(3, 5, 'bob');
+			$this->fail('Expected NotFoundError');
+		} catch (NotFoundError) {
+		}
+
+		$this->manager = true;
+		$this->assertSame([], $this->service->find(3, 5, 'alice')['groups']);
 	}
 
 	public function testAMemberGetsOnlyTheWidgetsOfTheirGroupsAndNotTheChildrenOfAHiddenOne(): void {

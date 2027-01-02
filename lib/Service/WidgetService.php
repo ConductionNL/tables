@@ -281,8 +281,8 @@ class WidgetService {
 	}
 
 	/**
-	 * Takes a deleted group out of every widget limited to it; the caller holds the
-	 * transaction.
+	 * Takes a deleted group out of every widget limited to it; a widget whose last group
+	 * goes stays hidden from members. The caller holds the transaction.
 	 *
 	 * @throws Exception
 	 */

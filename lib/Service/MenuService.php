@@ -201,7 +201,7 @@ class MenuService {
 
 	/**
 	 * Takes a deleted group out of every item limited to it, in one transaction. An item
-	 * whose last group goes is shown to everyone again, as before it was limited.
+	 * whose last group goes stays hidden from members; its managers still see it.
 	 *
 	 * @throws Exception
 	 */
@@ -487,7 +487,7 @@ class MenuService {
 				}
 				$item = $this->newItem($context, $title, self::importedIcon($this->importedText($entry, 'icon')), self::importedOptional($this->importedText($entry, 'description'), TextHelper::DESCRIPTION_MAX_LENGTH), $target);
 				// a group this instance lacks is kept: the item stays hidden rather than shown to all
-				$item->setGroupsList(GroupVisibility::normalize($entry['groups'] ?? null));
+				$item->setGroupsList(GroupVisibility::imported($entry['groups'] ?? null));
 			} catch (BadRequestError $e) {
 				$skipped[] = ['index' => $index, 'title' => is_array($entry) ? self::importedTitle($entry) : null, 'reason' => $e->translatedMessage ?? $e->getMessage()];
 				continue;
