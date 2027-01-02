@@ -37,8 +37,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 			tableId: documents.id, title: 'Case', type: 'relation', mandatory: false, customSettings: { relationType: 'table', targetId: cases.id, labelColumn: subject.id },
 		}, false)
 		await ocs('POST', `/tables/${documents.id}/rows`, { data: { [name.id]: 'Photo of the light', [relation.id]: light.id } })
-		const context = await ocs('POST', '/contexts', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: documents.id, type: 0, permissions: 15 }] })
-		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
+		const context = await ocs('POST', '/applications', { name: 'Case app', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: documents.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await ocs('GET', `/applications/${context.id}`)).nodes) as { id: number, node_id: number }[]
 		const casePage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${casePage.id}/row/${light.id}`)
@@ -51,7 +51,7 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await page.locator('[data-cy="detailPageMore"] button').first().click()
 		await page.locator('[data-cy="detailPageSidebarEditor"]').click()
 		const editor = page.locator('[data-cy="detailSidebarEditor"]')
-		// The editor offers only the tabs the detail page has
+		// Without a file column the editor does not offer the files tab
 		await expect(editor.getByRole('checkbox')).toHaveCount(2)
 		await expect(editor.getByText('Files', { exact: true })).toHaveCount(0)
 		await editor.getByRole('button', { name: 'Move Related rows up' }).focus()
@@ -62,8 +62,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await editor.locator('[data-cy="detailSidebarSave"]').click()
 		await expect(editor).toHaveCount(0)
 
-		const saved = await ocs('GET', `/contexts/${context.id}/pages/${casePage.id}`)
-		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['relations', true], ['activity', false], ['files', true]])
+		const saved = await ocs('GET', `/applications/${context.id}/pages/${casePage.id}`)
+		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['files', true], ['relations', true], ['activity', false]])
 
 		// the sidebar opened before the editor saved; closing and opening it again reads the new tabs
 		await page.locator('[data-cy="detailPageActivity"]').click()
@@ -80,8 +80,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const items = await ocs('POST', '/tables', { title: 'Items' })
 		const title = await ocs('POST', '/columns/text', { baseNodeId: items.id, baseNodeType: 'table', title: 'Title', subtype: 'line' })
 		const row = await ocs('POST', `/tables/${items.id}/rows`, { data: { [title.id]: 'First item' } })
-		const context = await ocs('POST', '/contexts', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: items.id, type: 0, permissions: 15 }] })
-		const nodes = Object.values((await ocs('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
+		const context = await ocs('POST', '/applications', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: items.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await ocs('GET', `/applications/${context.id}`)).nodes) as { id: number }[]
 		const itemPage = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${itemPage.id}/row/${row.id}`)
@@ -130,8 +130,56 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		await page.keyboard.press('Enter')
 		await expect(editor).toHaveCount(0)
 
-		const saved = await ocs('GET', `/contexts/${context.id}/pages/${itemPage.id}`)
-		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['activity', false], ['relations', true], ['files', true]])
+		const saved = await ocs('GET', `/applications/${context.id}/pages/${itemPage.id}`)
+		expect(saved.sidebar.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])).toEqual([['files', true], ['activity', false], ['relations', true]])
+	})
+
+	test('the files tab shows, hides and orders by drag when the table has a file column, and keeps its setting when it has none', async ({ baseURL, userPage: { page, user } }) => {
+		const api = '/ocs/v2.php/apps/tables/api/2'
+		const ocs = (method: string, path: string, data?: unknown) => call(baseURL, user, method, api + path, data)
+		const detailPage = async (withFile: boolean) => {
+			const table = await ocs('POST', '/tables', { title: withFile ? 'Permits' : 'Notes' })
+			const title = await ocs('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Title', subtype: 'line' })
+			if (withFile) {
+				await ocs('POST', '/columns/file', { baseNodeId: table.id, baseNodeType: 'table', title: 'Attachment' })
+			}
+			const row = await ocs('POST', `/tables/${table.id}/rows`, { data: { [title.id]: 'First' } })
+			const context = await ocs('POST', '/applications', { name: table.title + ' app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
+			const nodes = Object.values((await ocs('GET', `/applications/${context.id}`)).nodes) as { id: number }[]
+			const created = await ocs('POST', `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
+			return { context, page: created, url: `/index.php/apps/tables/#/application/${context.id}/page/${created.id}/row/${row.id}` }
+		}
+		const openEditor = async (url: string) => {
+			await page.goto(url)
+			await page.locator('[data-cy="detailPageMore"] button').first().click()
+			await page.locator('[data-cy="detailPageSidebarEditor"]').click()
+			const editor = page.locator('[data-cy="detailSidebarEditor"]')
+			await expect(editor).toBeVisible()
+			return editor
+		}
+		const tabsOf = async (target: { context: { id: number }, page: { id: number } }) => (await ocs('GET', `/applications/${target.context.id}/pages/${target.page.id}`)).sidebar
+			.map((tab: { tab: string, visible: boolean }) => [tab.tab, tab.visible])
+
+		const permits = await detailPage(true)
+		let editor = await openEditor(permits.url)
+		await expect(editor.getByRole('checkbox')).toHaveCount(3)
+		await editor.getByText('Files', { exact: true }).click()
+		await expect(editor.getByRole('checkbox', { name: 'Files' })).not.toBeChecked()
+		await editor.locator('[data-cy="sidebarTabHandle-activity"]').dragTo(editor.locator('[data-cy="sidebarTab-files"]'))
+		await expect(editor.locator('.sidebar-editor__tab').first()).toHaveAttribute('data-cy', 'sidebarTab-activity')
+		await editor.locator('[data-cy="detailSidebarSave"]').click()
+		await expect(editor).toHaveCount(0)
+		expect(await tabsOf(permits)).toEqual([['activity', true], ['files', false], ['relations', true]])
+
+		// A stored files setting survives a save in an editor that does not offer the tab
+		const notes = await detailPage(false)
+		await ocs('PUT', `/applications/${notes.context.id}/pages/${notes.page.id}/sidebar`, { tabs: [{ tab: 'files', visible: false }, { tab: 'relations' }, { tab: 'activity' }] })
+		editor = await openEditor(notes.url)
+		await expect(editor.getByText('Files', { exact: true })).toHaveCount(0)
+		await editor.getByRole('button', { name: 'Move Activity up' }).click()
+		await editor.locator('[data-cy="detailSidebarSave"]').click()
+		await expect(editor).toHaveCount(0)
+		expect(await tabsOf(notes)).toEqual([['files', false], ['activity', true], ['relations', true]])
 	})
 
 	test('a tab may only read columns of the table of the page', async ({ baseURL, userPage: { user } }) => {
@@ -139,8 +187,8 @@ test.describe('Detail page sidebar: the tabs a manager chooses', () => {
 		const table = await call(baseURL, user, 'POST', api + '/tables', { title: 'Items' })
 		const other = await call(baseURL, user, 'POST', api + '/tables', { title: 'Other' })
 		const foreign = await call(baseURL, user, 'POST', api + '/columns/text', { baseNodeId: other.id, baseNodeType: 'table', title: 'Elsewhere', subtype: 'line' })
-		const context = await call(baseURL, user, 'POST', api + '/contexts', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
-		const nodes = Object.values((await call(baseURL, user, 'GET', api + `/contexts/${context.id}`)).nodes) as { id: number }[]
+		const context = await call(baseURL, user, 'POST', api + '/applications', { name: 'Items app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await call(baseURL, user, 'GET', api + `/applications/${context.id}`)).nodes) as { id: number }[]
 		const detailPage = await call(baseURL, user, 'POST', api + `/applications/${context.id}/detail-pages`, { title: 'Item', nodeRelId: nodes[0].id })
 
 		const requestContext = await apiRequest.newContext({ baseURL })

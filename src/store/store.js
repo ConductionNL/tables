@@ -12,6 +12,7 @@ import { NODE_TYPE_TABLE, NODE_TYPE_VIEW } from '../shared/constants.ts'
 import { getCurrentUser } from '@nextcloud/auth'
 import { translate as t } from '@nextcloud/l10n'
 import { permissionChanges, shareRequestFlags } from '../shared/utils/shareRights.js'
+import { pageCreateRequest } from '../shared/utils/pageCreateRequest.js'
 
 // The one request for the widget types while it runs, so widgets that mount together share it
 let widgetTypesRequest = null
@@ -592,15 +593,10 @@ export const useTablesStore = defineStore('store', {
 		 */
 		async createContextPage({ contextId, data }) {
 			const { pageType, ...fields } = data
-			const paths = {
-				detail: '/apps/tables/api/2/applications/{contextId}/detail-pages',
-				form: '/apps/tables/api/2/applications/{contextId}/form-pages',
-				list: '/apps/tables/api/2/applications/{contextId}/list-pages',
-			}
-			const path = paths[pageType] ?? '/apps/tables/api/2/applications/{contextId}/pages'
+			const { path, body } = pageCreateRequest(pageType, fields)
 			let page
 			try {
-				page = (await axios.post(generateOcsUrl(path, { contextId }), fields)).data.ocs.data
+				page = (await axios.post(generateOcsUrl(path, { contextId }), body)).data.ocs.data
 			} catch (e) {
 				displayError(e, t('tables', 'Could not add the page.'))
 				return null
