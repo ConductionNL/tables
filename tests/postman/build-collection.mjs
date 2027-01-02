@@ -415,6 +415,26 @@ status(200);
 pm.test('a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));
 `,
 	}),
+	...[['the share route', `${APP}/share`, `${APP}/share`], ['api/1', `${APP}/api/1/shares`, `${APP}/api/1/shares`]].flatMap(([route, create, remove]) => [
+		step(`Sharing the application through ${route} with every flag sent as false gives no rights`, 'builder', 'POST', create, {
+			body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{outsiderUser}}', receiverType: 'user', permissionRead: false, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false, displayMode: 0 },
+			test: `
+status(200);
+set('noRightsShareId', String(res.id));
+pm.test('the share carries no right', () => pm.expect([res.permissionRead, res.permissionCreate, res.permissionUpdate, res.permissionDelete, res.permissionManage]).to.eql([false, false, false, false, false]));
+`,
+		}),
+		step(`The outsider reads no row through the share without rights made through ${route}`, 'outsider', 'GET', `${API}/tables/{{mainTableId}}/rows?format=json`, {
+			test: `
+refused([403, 404]);
+`,
+		}),
+		step(`The share without rights made through ${route} is removed again`, 'builder', 'DELETE', `${remove}/{{noRightsShareId}}`, {
+			test: `
+status(200);
+`,
+		}),
+	]),
 ]))
 
 journeys.push(folder('5 User adds, edits, links and deletes rows', 'A member of the group works in the shared application: reads its pages, adds a row linked to a lookup row, edits it, finds it, and deletes it.', [

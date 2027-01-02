@@ -2265,6 +2265,362 @@
 					"protocolProfileBehavior": {
 						"disableCookies": true
 					}
+				},
+				{
+					"name": "Sharing the application through the share route with every flag sent as false gives no rights",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"status(200);",
+									"set('noRightsShareId', String(res.id));",
+									"pm.test('the share carries no right', () => pm.expect([res.permissionRead, res.permissionCreate, res.permissionUpdate, res.permissionDelete, res.permissionManage]).to.eql([false, false, false, false, false]));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{builderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{builderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/index.php/apps/tables/share",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"nodeType\": \"context\",\n\t\"nodeId\": \"{{appId}}\",\n\t\"receiver\": \"{{outsiderUser}}\",\n\t\"receiverType\": \"user\",\n\t\"permissionRead\": false,\n\t\"permissionCreate\": false,\n\t\"permissionUpdate\": false,\n\t\"permissionDelete\": false,\n\t\"permissionManage\": false,\n\t\"displayMode\": 0\n}"
+						}
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "The outsider reads no row through the share without rights made through the share route",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"refused([403, 404]);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{outsiderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{outsiderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/tables/{{mainTableId}}/rows?format=json"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "The share without rights made through the share route is removed again",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"status(200);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "DELETE",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{builderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{builderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/index.php/apps/tables/share/{{noRightsShareId}}"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "Sharing the application through api/1 with every flag sent as false gives no rights",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"status(200);",
+									"set('noRightsShareId', String(res.id));",
+									"pm.test('the share carries no right', () => pm.expect([res.permissionRead, res.permissionCreate, res.permissionUpdate, res.permissionDelete, res.permissionManage]).to.eql([false, false, false, false, false]));"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{builderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{builderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/index.php/apps/tables/api/1/shares",
+						"body": {
+							"mode": "raw",
+							"raw": "{\n\t\"nodeType\": \"context\",\n\t\"nodeId\": \"{{appId}}\",\n\t\"receiver\": \"{{outsiderUser}}\",\n\t\"receiverType\": \"user\",\n\t\"permissionRead\": false,\n\t\"permissionCreate\": false,\n\t\"permissionUpdate\": false,\n\t\"permissionDelete\": false,\n\t\"permissionManage\": false,\n\t\"displayMode\": 0\n}"
+						}
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "The outsider reads no row through the share without rights made through api/1",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"refused([403, 404]);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{outsiderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{outsiderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/ocs/v2.php/apps/tables/api/2/tables/{{mainTableId}}/rows?format=json"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
+				},
+				{
+					"name": "The share without rights made through api/1 is removed again",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();",
+									"const res = json && json.ocs ? json.ocs.data : json;",
+									"const set = (key, value) => pm.collectionVariables.set(key, typeof value === 'string' ? value : JSON.stringify(value));",
+									"const get = (key) => { const value = pm.collectionVariables.get(key); try { return JSON.parse(value) } catch (e) { return value } };",
+									"const useCase = (key) => { const value = pm.iterationData.get(key); if (typeof value !== 'string') { return value } try { return JSON.parse(value) } catch (e) { return value } };",
+									"const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.status(code));",
+									"const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));",
+									"const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';",
+									"const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);",
+									"",
+									"status(200);"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "DELETE",
+						"auth": {
+							"type": "basic",
+							"basic": [
+								{
+									"key": "username",
+									"value": "{{builderUser}}",
+									"type": "string"
+								},
+								{
+									"key": "password",
+									"value": "{{builderToken}}",
+									"type": "string"
+								}
+							]
+						},
+						"header": [
+							{
+								"key": "OCS-APIRequest",
+								"value": "true"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": "{{baseUrl}}/index.php/apps/tables/api/1/shares/{{noRightsShareId}}"
+					},
+					"protocolProfileBehavior": {
+						"disableCookies": true
+					}
 				}
 			]
 		},
