@@ -46,6 +46,15 @@ describe('NavigationContextItem', () => {
 		cy.get('[data-cy="navigationContextEditBtn"]').should('exist')
 	})
 
+	it('offers a manager who is not the owner the application file, and says so when the download fails', () => {
+		cy.intercept('GET', '**/apps/tables/api/2/applications/3/archive*', { statusCode: 500, body: '' }).as('archive')
+		mountItem({ ...context, owner: 'alice', canManage: true })
+		cy.get('[data-cy="navigationContextItem"] .action-item__menutoggle').click({ force: true })
+		cy.get('[data-cy="navigationContextDownloadFileBtn"]').click()
+		cy.wait('@archive')
+		cy.contains('Could not download the application file.').should('exist')
+	})
+
 	it('hides Edit application from a member who may not manage it', () => {
 		mountItem({ ...context, canManage: false })
 		cy.get('[data-cy="navigationContextItem"] .action-item__menutoggle').click({ force: true })

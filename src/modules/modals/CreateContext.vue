@@ -104,6 +104,7 @@ import svgHelper from '../../shared/components/ncIconPicker/mixins/svgHelper.js'
 import permissionBitmask from '../../shared/components/ncContextResource/mixins/permissionBitmask.js'
 import { getCurrentUser } from '@nextcloud/auth'
 import { NAV_ENTRY_MODE } from '../../shared/constants.ts'
+import { createThenLoad } from '../../shared/utils/createThenLoad.js'
 import { useTablesStore } from '../../store/store.js'
 import { mapActions } from 'pinia'
 
@@ -270,9 +271,10 @@ export default {
 		},
 		async createFromExample() {
 			try {
-				const created = (await axios.post(generateOcsUrl('/apps/tables/api/2/application-templates/{slug}', { slug: this.exampleSlug }), { name: this.title })).data.ocs.data
-				await this.loadContext({ id: created.context })
-				return created.context
+				return await createThenLoad(
+					async () => (await axios.post(generateOcsUrl('/apps/tables/api/2/application-templates/{slug}', { slug: this.exampleSlug }), { name: this.title })).data.ocs.data.context,
+					id => this.loadContext({ id }),
+				)
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the example'))
 				return null
@@ -280,9 +282,10 @@ export default {
 		},
 		async createFromTemplate() {
 			try {
-				const created = (await axios.post(generateOcsUrl('/apps/tables/api/2/templates/{templateId}/applications', { templateId: this.templateId }), { name: this.title })).data.ocs.data
-				await this.loadContext({ id: created.context })
-				return created.context
+				return await createThenLoad(
+					async () => (await axios.post(generateOcsUrl('/apps/tables/api/2/templates/{templateId}/applications', { templateId: this.templateId }), { name: this.title })).data.ocs.data.context,
+					id => this.loadContext({ id }),
+				)
 			} catch (e) {
 				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not create the application from the template'))
 				return null

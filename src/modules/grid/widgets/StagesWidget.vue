@@ -65,6 +65,7 @@ import { useDataStore } from '../../../store/data.js'
 import { ColumnTypes } from '../../../shared/components/ncTable/mixins/columnHandler.js'
 import permissionsMixin from '../../../shared/components/ncTable/mixins/permissionsMixin.js'
 import { defaultStage, groupRowsByStage, moveToStageData, rowSteps, stageOptions } from '../stages.js'
+import { rowTitle as titleOfRow } from '../gridLayout.js'
 
 /**
  * Shows the rows of a table or view grouped by the options of one selection
@@ -134,9 +135,6 @@ export default {
 		stageColumn() {
 			const column = this.columns.find(column => column.id === this.settings.column)
 			return column?.type === ColumnTypes.Selection ? column : null
-		},
-		titleColumn() {
-			return this.columns.find(column => column.id !== this.stageColumn?.id) ?? null
 		},
 		// A row that stores no stage holds the default option of the column
 		fallbackStage() {
@@ -250,12 +248,10 @@ export default {
 		},
 		/**
 		 * @param {object} row a row of the source
-		 * @return {string} the value of the first other column, else the row id
+		 * @return {string} the title of the row, as the heading of its detail page gives it
 		 */
 		rowTitle(row) {
-			const cell = this.titleColumn ? row.data?.find(cell => cell.columnId === this.titleColumn.id) : null
-			const text = cell ? this.titleColumn.getValueString(cell) : ''
-			return text || t('tables', 'Row {id}', { id: row.id })
+			return titleOfRow(row, this.columns, this.getTable(this.sourceTableId)?.viewSettings?.cardTitleSource)
 		},
 	},
 }

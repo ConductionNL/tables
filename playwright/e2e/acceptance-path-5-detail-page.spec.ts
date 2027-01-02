@@ -231,9 +231,6 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 	})
 
 	test('at 360 px the row sidebar of a detail page fits the screen', async ({ browser, baseURL, userPage: { user } }) => {
-		// Known defect: at 360 px the row sidebar opens 486 px wide beside the page and is cut off.
-		// This test turns red as an unexpected pass once the sidebar fits; then remove this line.
-		test.fail(true, 'the row sidebar is cut off at 360 px')
 		const call = (method: string, path: string, data?: unknown) => setup(baseURL, user, method, '/api/2' + path, data)
 		const table = await call('POST', '/tables', { title: 'Narrow sidebar cases' })
 		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
@@ -250,6 +247,8 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await narrow.locator('[data-cy="detailPageActivity"]').click()
 		const sidebar = narrow.locator('[data-cy="detailRowSidebar"]')
 		await expect(sidebar.locator('[data-cy="rowActivity"]')).toBeVisible()
+		// The sidebar slides in from the right, so it is measured once the slide has ended
+		await expect(sidebar).not.toHaveClass(/slide-right-enter-active/)
 		const sidebarBox = (await sidebar.boundingBox())!
 		expect(sidebarBox.x).toBeGreaterThanOrEqual(0)
 		expect(sidebarBox.x + sidebarBox.width, 'the sidebar is cut off').toBeLessThanOrEqual(361)

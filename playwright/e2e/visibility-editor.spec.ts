@@ -5,6 +5,7 @@
 
 import { type APIRequestContext, type Page } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
+import { expectNoSidewaysScroll } from '../support/layout'
 import { addUserToGroup, createGroup, createRandomUser, ocsRequest, type TestUser } from '../support/api'
 
 /**
@@ -150,8 +151,7 @@ test.describe('Visibility editor (acceptance path 6)', () => {
 		await expect(field).toBeFocused()
 		await page.keyboard.press('Tab')
 		await expect(field).not.toBeFocused()
-		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-		expect(overflow).toBeLessThanOrEqual(0)
+		await expectNoSidewaysScroll(page)
 		// the dialog fades in
 		await page.waitForTimeout(500)
 		await page.screenshot({ path: 'screenshots/proto-3453/page-dialog-360.png' })
