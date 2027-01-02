@@ -7,10 +7,36 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { parse } from 'vue/compiler-sfc'
+import { loadSfc } from './helpers/mountSfc.mjs'
 
 const sfc = (path) => parse(readFileSync(new URL(path, import.meta.url), 'utf8')).descriptor
 const banner = sfc('../../src/modules/grid/widgets/BannerWidget.vue')
-const gridWidget = sfc('../../src/modules/grid/GridWidget.vue')
+
+// the layout helpers build URLs from the page
+globalThis.window = globalThis.window ?? { location: { protocol: 'https:', host: 'cloud.example' }, _oc_webroot: '' }
+const registry = Object.fromEntries(['BANNER', 'CARD_GRID', 'CONTAINER', 'DATA', 'LABEL', 'MAP', 'OBJECT_TABLE', 'RELATED_ROWS', 'STAGES', 'TABLES', 'TABS']
+	.map(name => ['WIDGET_TYPE_' + name, name.toLowerCase()]))
+const { component: gridWidget } = await loadSfc('src/modules/grid/GridWidget.vue', {
+	'@nextcloud/l10n': { isRTL: () => false, translate: (app, text) => text },
+	'@nextcloud/vue': stub => ({ NcActionButton: stub('NcActionButton'), NcActions: stub('NcActions'), NcActionSeparator: stub('NcActionSeparator') }),
+	pinia: { mapActions: () => ({}), mapState: () => ({}) },
+	'../../store/store.js': { useTablesStore: () => ({}) },
+	'./widgetRegistry.js': { ...registry, AGGREGATE_WIDGET_TYPES: ['stat', 'chart'], getWidgetComponent: () => null },
+})
+
+/**
+ * The props the grid widget hands to the component of a widget.
+ *
+ * @param {object} widget the widget
+ * @return {object} the props
+ */
+function propsOf(widget) {
+	const state = { widget, editable: false, nodes: {} }
+	for (const name of ['hasHeading', 'sourceTitle']) {
+		Object.defineProperty(state, name, { get: () => gridWidget.computed[name].call(state) })
+	}
+	return gridWidget.computed.componentProps.call(state)
+}
 
 const find = (node, test) => {
 	if (test(node)) {
@@ -35,6 +61,10 @@ describe('the icon of a banner without a title', () => {
 	})
 
 	it('is passed by the grid widget only when no title shows it', () => {
-		assert.match(gridWidget.script.content, /\[WIDGET_TYPE_LABEL, WIDGET_TYPE_BANNER\]\.includes\(this\.widget\.type\)[\s\S]{0,200}icon: this\.hasHeading \? null : this\.widget\.icon/)
+		for (const type of ['banner', 'label']) {
+			assert.equal(propsOf({ type, title: '', icon: 'star', settings: {} }).icon, 'star', type)
+			assert.equal(propsOf({ type, title: 'Notice', icon: 'star', settings: {} }).icon, null, type)
+		}
+		assert.equal('icon' in propsOf({ type: 'text', title: '', icon: 'star', settings: {} }), false)
 	})
 })

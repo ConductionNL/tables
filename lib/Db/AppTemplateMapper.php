@@ -47,6 +47,21 @@ class AppTemplateMapper extends QBMapper {
 	}
 
 	/**
+	 * Every template of the instance, newest first, without manifests.
+	 *
+	 * @return list<AppTemplate>
+	 * @throws Exception
+	 */
+	public function findAllListed(): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('id', 'name', 'owner_id', 'created_at', 'instance_wide')
+			->from(self::TABLE)
+			->orderBy('created_at', 'DESC')
+			->addOrderBy('id', 'DESC');
+		return array_values($this->findEntities($qb));
+	}
+
+	/**
 	 * A template of the owner, with its manifest.
 	 *
 	 * @throws DoesNotExistException when the user owns no template with that id

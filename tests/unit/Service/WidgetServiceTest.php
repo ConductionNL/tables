@@ -14,6 +14,7 @@ use OCA\Tables\Db\Widget;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Model\WidgetInput;
+use OCA\Tables\Service\WidgetColumnGuard;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DatabaseTestCase;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -38,7 +39,7 @@ class WidgetServiceTest extends DatabaseTestCase {
 			new WidgetMapper($this->connectionAdapter),
 			new ApplicationNodeRelationMapper($this->connectionAdapter),
 			$this->connectionAdapter,
-			$this->createMock(\OCA\Tables\Service\WidgetColumnGuard::class),
+			$this->createMock(WidgetColumnGuard::class),
 		);
 		$this->removeFixtures();
 		$this->page = $this->insertRow('tables_applications_page', ['context_id' => self::CONTEXT, 'page_type' => 'grid', 'slug' => 'one']);
@@ -128,6 +129,28 @@ class WidgetServiceTest extends DatabaseTestCase {
 
 		$widgets = $this->service->findByPageIds([$this->page])[$this->page];
 		$this->assertSame([['nodeRelId' => $this->rel(1)]], array_column($widgets, 'source'));
+	}
+
+	public function testAWidgetRefusedByTheColumnGuardIsNeitherInsertedNorSynced(): void {
+		$stored = $this->insert($this->page, 'data', 'Tasks', $this->position(0, 0, 6, 5), [], $this->rel(1));
+		$before = $this->service->findByPageIds([$this->page, $this->otherPage]);
+		$guard = $this->createMock(WidgetColumnGuard::class);
+		$guard->expects($this->exactly(2))->method('assertColumnsOfSources')->willThrowException(new BadRequestError('A column of another source'));
+		$guarded = new WidgetService(new WidgetMapper($this->connectionAdapter), new ApplicationNodeRelationMapper($this->connectionAdapter), $this->connectionAdapter, $guard);
+		$input = static fn (?int $id, int $nodeRelId): WidgetInput => new WidgetInput($id, 'data', 'Changed', null, null, 0, 0, 12, 5, ['columns' => [999]], $nodeRelId);
+
+		foreach ([
+			'a sync' => fn () => $guarded->syncPage($this->page, [$input($stored->getId(), $this->rel(1))]),
+			'an insert' => fn () => $guarded->insertAll($this->otherPage, [$input(null, $this->rel(1))]),
+		] as $call => $save) {
+			try {
+				$save();
+				$this->fail($call . ' stored a widget the column guard refused');
+			} catch (BadRequestError) {
+			}
+		}
+
+		$this->assertEquals($before, $this->service->findByPageIds([$this->page, $this->otherPage]));
 	}
 
 	public function testInsertedWidgetsAreReadBackWithSettingsAndSource(): void {

@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2024 Nextcloud GmbH and Nextcloud contributors
+# SPDX-FileCopyrightText: 2027 Nextcloud GmbH and Nextcloud contributors
 # SPDX-License-Identifier: MIT
 name: app upgrade pgsql
 
@@ -155,7 +155,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: nextcloud-${{ matrix.server-versions }}.log
+          name: nextcloud-pgsql-${{ matrix.server-versions }}.log
           path: data/nextcloud.log
           retention-days: 5
 
@@ -163,7 +163,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: php-server-${{ matrix.server-versions }}.log
+          name: php-server-pgsql-${{ matrix.server-versions }}.log
           path: /tmp/php-server.log
           if-no-files-found: ignore
           retention-days: 5

@@ -159,8 +159,11 @@ class PageMapper extends QBMapper {
 		$qb = $this->db->getQueryBuilder();
 		$qb->update($this->table)
 			->set('node_rel_id', $qb->createNamedParameter(null, IQueryBuilder::PARAM_NULL))
-			->where($qb->expr()->in('node_rel_id', $qb->createNamedParameter($nodeRelIds, IQueryBuilder::PARAM_INT_ARRAY)));
-		$qb->executeStatement();
+			->where($qb->expr()->in('node_rel_id', $qb->createParameter('nodeRelIds')));
+		foreach (array_chunk($nodeRelIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
+			$qb->setParameter('nodeRelIds', $chunk, IQueryBuilder::PARAM_INT_ARRAY);
+			$qb->executeStatement();
+		}
 	}
 
 	/**
@@ -197,7 +200,7 @@ class PageMapper extends QBMapper {
 			->set('form_config', $update->createParameter('form'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		foreach ($candidates as $candidate) {
-			$form = FormConfig::decode((string)$candidate['form_config']);
+			$form = FormConfig::decode((string)$candidate['form_config'], (int)$candidate['id']);
 			if ($form === null || !in_array($columnId, $form->getColumnIds(), true)) {
 				continue;
 			}
@@ -209,17 +212,22 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
-	 * List pages that have list settings of their own.
+	 * List pages that have list settings of their own; with a column id, only those whose
+	 * stored settings may name that column.
 	 *
 	 * @return list<Page>
 	 * @throws Exception
 	 */
-	public function findListPagesWithSettings(): array {
+	public function findListPagesWithSettings(?int $mentioningColumnId = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)
 			->where($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_LIST)))
 			->andWhere($qb->expr()->isNotNull('list_settings'));
+		if ($mentioningColumnId !== null) {
+			// a cheap first cut on the stored JSON; the caller checks the settings themselves
+			$qb->andWhere($qb->expr()->like('list_settings', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter((string)$mentioningColumnId) . '%')));
+		}
 
 		return $this->findEntities($qb);
 	}

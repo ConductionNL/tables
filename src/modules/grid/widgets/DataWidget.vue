@@ -107,6 +107,8 @@ export default {
 	provide: {
 		// The widget pages through the rows listing itself, so the table shows the page it gets
 		serverPaging: true,
+		// A row of the table layout opens on a click, as a card does
+		tablesRowOpensOnClick: true,
 	},
 	inject: {
 		gridDetailRow: { default: () => () => null },

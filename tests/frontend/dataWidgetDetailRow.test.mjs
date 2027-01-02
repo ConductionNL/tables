@@ -4,14 +4,46 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import { parse } from 'vue/compiler-sfc'
 import { showsDetailRow } from '../../src/modules/grid/widgets/detailRow.js'
+import { loadSfc } from './helpers/mountSfc.mjs'
 
-const script = parse(readFileSync(new URL('../../src/modules/grid/widgets/DataWidget.vue', import.meta.url), 'utf8')).descriptor.script.content
-// the body of a method or computed property of the component, up to the next member at the same indent
-const member = (name) => script.match(new RegExp(`\\n\\t\\t(?:async )?${name}\\([^)]*\\) \\{\\n([\\s\\S]*?)\\n\\t\\t\\},?\\n`))?.[1] ?? ''
+// the rows listing helpers build their URL from the page
+globalThis.window = globalThis.window ?? { location: { protocol: 'https:', host: 'cloud.example' }, _oc_webroot: '' }
+const { component } = await loadSfc('src/modules/grid/widgets/DataWidget.vue', {
+	'@nextcloud/vue': stub => ({ NcEmptyContent: stub('NcEmptyContent'), NcLoadingIcon: stub('NcLoadingIcon') }),
+	'vue-material-design-icons/TableOff.vue': stub => stub('TableOff'),
+	pinia: { mapActions: () => ({}), mapState: () => ({}), storeToRefs: () => ({}) },
+	'@nextcloud/event-bus': { emit: () => {} },
+	'@nextcloud/dialogs': { showError: () => {} },
+	'@nextcloud/l10n': { translate: (app, text) => text, translatePlural: (app, one) => one },
+	'../../../store/store.js': { useTablesStore: () => ({}) },
+	'../../../store/data.js': { useDataStore: () => ({}) },
+	'../../../shared/components/ncTable/mixins/exportTableMixin.js': {},
+	'../../../shared/components/ncTable/mixins/filter.js': { Filters: {} },
+	'./rowChanges.js': { rowChangesOf: () => 0 },
+})
+
+/**
+ * The data widget's state on a page, with the rows listing answered by the test.
+ *
+ * @param {object|null} detailRow the detail row of the page
+ * @return {{widget: object, asked: Array}} the widget and the queries it sent
+ */
+function dataWidget(detailRow) {
+	const asked = []
+	const props = { target: { type: 'table', id: 4 }, settings: {} }
+	const widget = { ...component.data.call(props), ...props, columns: [], viewSetting: null, pageSize: 10, pageRequest: 0, gridDetailRow: () => detailRow }
+	for (const name of ['showsDetailRow', 'isView', 'targetId', 'targetKey', 'rows']) {
+		Object.defineProperty(widget, name, { get: () => component.computed[name].call(widget) })
+	}
+	widget.fetchRowPage = async (query) => {
+		asked.push(query)
+		return { results: [{ id: 1, data: [] }, { id: 9, data: [] }], page: 1, pages: 1, total: 2 }
+	}
+	widget.loadPage = (page) => component.methods.loadPage.call(widget, page)
+	return { widget, asked }
+}
 
 describe('showsDetailRow', () => {
 	it('is true on the detail page of the table the widget shows', () => {
@@ -27,11 +59,16 @@ describe('showsDetailRow', () => {
 })
 
 describe('DataWidget on a detail page', () => {
-	it('reads no page of rows while it shows the detail row', () => {
-		assert.match(member('loadPage'), /if \(!this\.target \|\| this\.showsDetailRow\) \{\n\t+return/)
+	it('reads no page of rows while it shows the detail row', async () => {
+		const { widget, asked } = dataWidget({ tableId: 4, rowId: 9 })
+		await widget.loadPage(1)
+		assert.deepEqual(asked, [])
 	})
 
-	it('has no filter of the rows by the detail row', () => {
-		assert.doesNotMatch(member('rows'), /detailRow/)
+	it('reads the page of rows, unfiltered by the detail row, on another page', async () => {
+		const { widget, asked } = dataWidget({ tableId: 5, rowId: 9 })
+		await widget.loadPage(1)
+		assert.equal(asked.length, 1)
+		assert.deepEqual(widget.rows.map(row => row.id), [1, 9])
 	})
 })

@@ -50,7 +50,7 @@ export function resolveLinkTarget(link, { tables, views, context, contextId }) {
 		return null
 	}
 	if (kind === 'url') {
-		return isWebAddress(target) ? { href: target } : null
+		return isWebAddress(target) ? { href: new URL(target).href } : null
 	}
 	if (kind === 'table' || kind === 'view') {
 		const list = kind === 'table' ? tables : views

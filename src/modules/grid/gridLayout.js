@@ -336,7 +336,8 @@ export function applicationTableOptions(nodes, tables) {
  * node relation it shows, or null. The source never depends on the loaded widget types,
  * so a save without them keeps the tables of data widgets. A widget carries its groups
  * when the builder changed them from the stored page, or when it is new and has any;
- * without them the server keeps the groups a widget has.
+ * without them the server keeps the groups a widget has. Groups cleared by the builder
+ * are sent as null, for everyone.
  *
  * @param {{widgets: Array, layout: Array}} grid the grid
  * @param {object|null} page the page as stored, to tell which groups changed
@@ -369,7 +370,8 @@ export function gridToWidgets(grid, page = null) {
 			? storedGroups[widget.id] !== undefined && storedGroups[widget.id] !== sortedGroups(widget.groups)
 			: (widget.groups ?? []).length > 0
 		if (groupsChanged) {
-			saved.groups = [...(widget.groups ?? [])]
+			// an empty list would limit the widget to no group; cleared groups mean everyone
+			saved.groups = (widget.groups ?? []).length > 0 ? [...widget.groups] : null
 		}
 		if (widget.parentKey && indexOfKey[widget.parentKey] !== undefined) {
 			saved.parentIndex = indexOfKey[widget.parentKey]
@@ -608,6 +610,22 @@ export function isDetailPage(page) {
  */
 export function isListPage(page) {
 	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_LIST
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it holds the settings of the application
+ */
+export function isSettingsPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_SETTINGS
+}
+
+/**
+ * @param {object} page a page as the API returns it, or as listed in an application
+ * @return {boolean} whether it adds a row to the table it is bound to
+ */
+export function isFormPage(page) {
+	return (page?.pageType ?? page?.page_type) === PAGE_TYPE_FORM
 }
 
 /**

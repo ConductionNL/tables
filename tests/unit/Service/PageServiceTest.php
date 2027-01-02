@@ -29,8 +29,8 @@ use OCA\Tables\Model\WidgetInput;
 use OCA\Tables\Service\GridWidgetTypes;
 use OCA\Tables\Service\PageFilterService;
 use OCA\Tables\Service\PageService;
-use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\PermissionsService;
+use OCA\Tables\Service\ShareService;
 use OCA\Tables\Service\WidgetService;
 use OCA\Tables\Tests\Unit\Database\DbErrorStub;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -84,7 +84,6 @@ class PageServiceTest extends TestCase {
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
-		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->shareService = $this->createMock(ShareService::class);
 		$this->columnMapper->method('findAllByTable')->with(3)->willReturn([$this->column(31, false), $this->column(32, false), $this->column(33, true)]);
 
@@ -270,9 +269,7 @@ class PageServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider refusedSettingsUpdates
-	 */
+	#[DataProvider('refusedSettingsUpdates')]
 	public function testUpdateRefusesSettingsItCannotStoreBeforeAnyWrite(int $pageId, ?int $version, array $settings): void {
 		$this->pages[3] = $this->page(3, Page::TYPE_ROADMAP, 'roadmap', 'Roadmap');
 		$this->pageMapper->expects($this->never())->method('raiseVersion');
@@ -664,9 +661,7 @@ class PageServiceTest extends TestCase {
 		$this->service->update(7, self::GRID_PAGE, null, null, null, null, [self::stages(41)], 4);
 	}
 
-	/**
-	 * @dataProvider wrongStageColumns
-	 */
+	#[DataProvider('wrongStageColumns')]
 	public function testAStagesWidgetRefusesAColumnThatIsNoSelectionOfItsSource(int $tableId, string $type, string $message): void {
 		$this->columnMapper->method('find')->willReturn($this->sourceColumn(41, $tableId, $type));
 		$this->widgetService->expects($this->never())->method('syncPage');
@@ -775,9 +770,7 @@ class PageServiceTest extends TestCase {
 		$this->assertSame(['kind' => 'table', 'target' => '3', 'broken' => true], $synced[1]->settings['link']);
 	}
 
-	/**
-	 * @dataProvider linksOutsideTheApplication
-	 */
+	#[DataProvider('linksOutsideTheApplication')]
 	public function testALinkOutsideTheApplicationIsRefused(string $kind, string $target): void {
 		$this->pageMapper->method('findBySlug')->willThrowException(new DoesNotExistException('Page does not exist'));
 		$this->widgetService->expects($this->never())->method('syncPage');

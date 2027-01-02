@@ -24,6 +24,7 @@ use OCA\Tables\Service\PermissionsService;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -149,9 +150,7 @@ class MenuServiceGroupsTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidGroups
-	 */
+	#[DataProvider('invalidGroups')]
 	public function testInvalidGroupsAreRefusedBeforeAnyWrite(array $groups): void {
 		$this->manager = true;
 		$this->groupManager->method('groupExists')->willReturn(true);

@@ -26,12 +26,18 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 	private const BUILT_MENU = 991202;
 	private const NO_NODES = 991203;
 	private const MANY_NODES = 991204;
-	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES, self::MANY_NODES];
+	private const TITLED_ITEM = 991205;
+	private const NODE_ITEM = 991206;
+	private const DELETED_PAGE = 991207;
+	private const FIRST_OF_MANY = 992000;
+	private const CONTEXTS = [self::OLD_APPLICATION, self::BUILT_MENU, self::NO_NODES, self::MANY_NODES, self::TITLED_ITEM, self::NODE_ITEM, self::DELETED_PAGE];
 	/** @var list<int> applications a test inserted */
 	private array $applications = [];
+	/** @var list<int> menus a test inserted without an application row */
+	private array $menus = [];
 
 	protected function tearDown(): void {
-		$contexts = [...self::CONTEXTS, ...$this->applications];
+		$contexts = [...self::CONTEXTS, ...$this->applications, ...$this->menus];
 		$pageIds = $this->ids('tables_applications_page', 'context_id', $contexts);
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->delete('tables_applications_page_content')
@@ -124,6 +130,34 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 		$this->assertSame($expected, $this->menuItems([$withoutPage, $withPage]));
 	}
 
+	public function testOnlyASingleUntitledItemThatOpensAStartPageIsRewritten(): void {
+		$titledPage = $this->insertPage(self::TITLED_ITEM, 'startpage');
+		$this->insertRelation(self::TITLED_ITEM, 0, 51);
+		$this->insertMenuItem(self::TITLED_ITEM, 'Home', $titledPage);
+		$nodeRelation = $this->insertRelation(self::NODE_ITEM, 0, 52);
+		$this->insertMenuItem(self::NODE_ITEM, null, null, $nodeRelation);
+		$this->insertRelation(self::DELETED_PAGE, 0, 53);
+		$this->insertMenuItem(self::DELETED_PAGE, null, 99999991);
+		$before = $this->menuItems([self::TITLED_ITEM, self::NODE_ITEM, self::DELETED_PAGE]);
+
+		(new Version3000Date20261228000000($this->connectionAdapter))->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+
+		$this->assertSame($before, $this->menuItems([self::TITLED_ITEM, self::NODE_ITEM, self::DELETED_PAGE]), 'a titled item, a node item and an item of a deleted page are left as they are');
+	}
+
+	public function testApplicationsBeyondTheFirstChunkAreRewrittenToo(): void {
+		$this->menus = range(self::FIRST_OF_MANY, self::FIRST_OF_MANY + 1000);
+		foreach ($this->menus as $index => $contextId) {
+			$this->insertMenuItem($contextId, null, $this->insertPage($contextId, 'startpage'));
+			$this->insertRelation($contextId, 0, 60000 + $index);
+		}
+
+		(new Version3000Date20261228000000($this->connectionAdapter))->postSchemaChange(new NullOutput(), fn () => new SchemaWrapper($this->connection), []);
+
+		$nodeItems = array_filter($this->menuItems($this->menus), static fn (array $item): bool => $item[3] !== null);
+		$this->assertCount(count($this->menus), $nodeItems, 'every application of both chunks gets its node item');
+	}
+
 	private function insertApplication(string $slug): int {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->insert('tables_applications_application')
@@ -175,13 +209,14 @@ class Version3000Date20261228000000Test extends DatabaseTestCase {
 			->executeStatement();
 	}
 
-	private function insertMenuItem(int $contextId, ?string $title, ?int $pageId): void {
+	private function insertMenuItem(int $contextId, ?string $title, ?int $pageId, ?int $nodeRelId = null): void {
 		$qb = $this->connectionAdapter->getQueryBuilder();
 		$qb->insert('tables_applications_menu_item')
 			->values([
 				'context_id' => $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT),
 				'title' => $qb->createNamedParameter($title),
 				'page_id' => $qb->createNamedParameter($pageId, $pageId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+				'node_rel_id' => $qb->createNamedParameter($nodeRelId, $nodeRelId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
 			])
 			->executeStatement();
 	}

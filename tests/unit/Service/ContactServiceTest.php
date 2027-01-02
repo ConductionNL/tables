@@ -14,6 +14,7 @@ use OCA\Tables\Service\ContactService;
 use OCP\Contacts\IManager;
 use OCP\IUser;
 use OCP\IUserSession;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -164,16 +165,12 @@ final class ContactServiceTest extends TestCase {
 		return [['4f1c-aa@example.com', true], ['', false], [str_repeat('a', 256), false], [str_repeat('a', 255), true], ["a\nb", true], [42, false], [null, false], ['urn:uuid:0f2c4a1e-9b1d-4c6e-8a3f-5d7e9b1c2a4f', true], ['uid with spaces <x>', true], ['<abc>', true], ['https://crm.example.com/people/42?v=1', true]];
 	}
 
-	/**
-	 * @dataProvider uids
-	 */
+	#[DataProvider('uids')]
 	public function testWellFormedUids(mixed $uid, bool $expected): void {
 		$this->assertSame($expected, ContactService::isWellFormedUid($uid));
 	}
 
-	/**
-	 * @dataProvider uids
-	 */
+	#[DataProvider('uids')]
 	public function testAContactUidFollowsTheCalendarUidRule(mixed $uid): void {
 		$this->assertSame(CalendarItemService::isWellFormedUid($uid), ContactService::isWellFormedUid($uid));
 	}

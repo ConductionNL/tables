@@ -4921,7 +4921,7 @@
             "put": {
                 "operationId": "api1-update-share-permissions",
                 "summary": "Update a share permission",
-                "description": "This endpoint allows CORS requests",
+                "description": "On a context share the four data permissions can be changed, and giving manage is refused with 403.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5374,6 +5374,24 @@
                             }
                         }
                     },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "No permissions",
                         "content": {
@@ -5453,7 +5471,7 @@
             "post": {
                 "operationId": "api1-create-share",
                 "summary": "Create a new share",
-                "description": "A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.\nThis endpoint allows CORS requests",
+                "description": "A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5553,6 +5571,24 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/Share"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The receiver does not exist",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "message"
+                                    ],
+                                    "properties": {
+                                        "message": {
+                                            "type": "string"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -21132,7 +21168,7 @@
                                     "delete": {
                                         "type": "boolean",
                                         "default": false,
-                                        "description": "whether the import deletes what the manifest lacks"
+                                        "description": "whether the import deletes what the manifest lacks, keeping a table something outside the application uses, as the manifest import does"
                                     }
                                 }
                             }
@@ -22091,7 +22127,7 @@
             "post": {
                 "operationId": "manifest-preview",
                 "summary": "[api v2] Preview importing a manifest into an application",
-                "description": "A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target, the links that would, and the deleted tables other applications hold; the start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
+                "description": "A dry run: nothing is written. Lists per table, column, view, page and menu item whether an import would `create`, `change` or `keep` it, matched by slug (columns and views by technical name). An item on the instance but not in the manifest is `absent`; an item that cannot be applied, such as a column whose type differs, is `refuse` with a reason. `relations` lists relation columns whose target table is neither in the manifest nor in the application. With `delete`, `absent` items would be deleted and `breaks` lists the relation columns that would lose their target and the links that would. A table something outside the application uses is kept and listed under `kept` with the reason: another application holds it, it is shared on its own, or a relation column of another table points at it. The start page is never deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first; `dropped` then lists what Tables leaves out.",
                 "tags": [
                     "manifest"
                 ],
@@ -22377,7 +22413,7 @@
             "post": {
                 "operationId": "manifest-import",
                 "summary": "[api v2] Import a manifest into an application",
-                "description": "Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them. A manifest the preview refuses an item of is not applied.",
+                "description": "Creates the tables, columns, views and pages that are missing and updates the ones that changed, matched by slug and technical name, in one transaction. The menu takes the manifest's items in its order, followed by the items the manifest does not have. Existing ids are kept. Nothing is deleted unless `delete` is given: then the tables, columns, views, pages and menu items the manifest lacks are deleted in the same transaction, with what depends on them, except a table something outside the application uses: it is kept and listed under `kept` with the reason, and the import goes on with the rest. A manifest the preview refuses an item of is not applied.",
                 "tags": [
                     "manifest"
                 ],
@@ -23033,6 +23069,200 @@
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/tables/api/2/templates/all": {
+            "get": {
+                "operationId": "app_template-admin-index",
+                "summary": "[api v2] List every application template of the instance",
+                "description": "Admins only, so they can choose which templates are instance-wide.\nThis endpoint requires admin access",
+                "tags": [
+                    "app_template"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Templates returned, newest first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AppTemplate"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The user is not an admin",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "ocs"
+                                            ],
+                                            "properties": {
+                                                "ocs": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "meta",
+                                                        "data"
+                                                    ],
+                                                    "properties": {
+                                                        "meta": {
+                                                            "$ref": "#/components/schemas/OCSMeta"
+                                                        },
+                                                        "data": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "message"
+                                                            ],
+                                                            "properties": {
+                                                                "message": {
+                                                                    "type": "string"
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "ocs"
+                                            ],
+                                            "properties": {
+                                                "ocs": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "meta",
+                                                        "data"
+                                                    ],
+                                                    "properties": {
+                                                        "meta": {
+                                                            "$ref": "#/components/schemas/OCSMeta"
+                                                        },
+                                                        "data": {}
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -25072,7 +25302,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
+                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
                                         "items": {
                                             "type": "object",
                                             "additionalProperties": {
@@ -25450,7 +25680,7 @@
                                         "type": "array",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
+                                        "description": "Pages of the scheme: the start page updates the start page, a grid page the page with its slug or it is added, and its widgets replace the widgets of that page; a page with `groups` is limited to them, a group this instance lacks keeping it hidden, and one without keeps the groups it has; a widget names its table or view by `targetType` and `targetUuid` in its `source`, and is kept without one when that table or view is not a resource of the application. At most 50 pages are imported; pages and widgets that cannot be used here are skipped. Left out, the pages stay as they are",
                                         "items": {
                                             "type": "object",
                                             "additionalProperties": {

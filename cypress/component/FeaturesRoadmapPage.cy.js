@@ -79,4 +79,3 @@ describe('FeaturesRoadmapPage', () => {
 		cy.get('[data-cy="roadmapPageActions"]').should('not.exist')
 	})
 })
-

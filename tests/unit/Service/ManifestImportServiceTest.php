@@ -40,6 +40,7 @@ class ManifestImportServiceTest extends TestCase {
 	private \OCA\Tables\RowAudit\RowAuditScope $rowAuditScope;
 	private \OCA\Tables\Service\ApplicationSettingsService&MockObject $settingsService;
 	private \OCA\Tables\Service\PageSidebarService&MockObject $sidebarService;
+	private \OCA\Tables\Service\PageListService&MockObject $pageListService;
 	private \OCP\IConfig&MockObject $config;
 	/** @var array<string, string> user values of alice */
 	private array $userValues = [];
@@ -76,6 +77,7 @@ class ManifestImportServiceTest extends TestCase {
 		$this->rowAuditScope = new \OCA\Tables\RowAudit\RowAuditScope();
 		$this->settingsService = $this->createMock(\OCA\Tables\Service\ApplicationSettingsService::class);
 		$this->sidebarService = $this->createMock(\OCA\Tables\Service\PageSidebarService::class);
+		$this->pageListService = $this->createMock(\OCA\Tables\Service\PageListService::class);
 		$this->permissionsService->method('canCreateRowsById')->willReturnCallback(static fn (int $type, int $id, string $userId): bool => $userId !== 'reader');
 		$this->config = $this->createMock(\OCP\IConfig::class);
 		$this->config->method('getUserValue')->willReturnCallback(fn (string $userId, string $app, string $key, string $default = ''): string => $this->userValues[$key] ?? $default);
@@ -89,7 +91,16 @@ class ManifestImportServiceTest extends TestCase {
 	 * The service under test with the mocks of setUp, and a manifest service, widget types
 	 * or node relation mapper of the test's own where it passes one.
 	 */
-	private function buildService(?ManifestService $manifestService = null, ?GridWidgetTypes $types = null, ?\OCA\Tables\Db\ApplicationNodeRelationMapper $nodeRelMapper = null): ManifestImportService {
+	private function buildService(?ManifestService $manifestService = null, ?GridWidgetTypes $types = null, ?\OCA\Tables\Db\ApplicationNodeRelationMapper $nodeRelMapper = null, ?\OCA\Tables\Db\ShareMapper $shareMapper = null, ?\OCA\Tables\Db\ColumnMapper $columnMapper = null): ManifestImportService {
+		$applicationMapper = $this->createMock(\OCA\Tables\Db\ApplicationMapper::class);
+		$applicationMapper->method('findIdToNameMap')->willReturnCallback(static fn (array $ids): array => array_intersect_key([7 => 'Sales', 8 => 'Support'], array_flip($ids)));
+		$viewMapper = $this->createMock(\OCA\Tables\Db\ViewMapper::class);
+		$viewMapper->method('findAll')->willReturnCallback(static function (?int $tableId): array {
+			$view = new View();
+			$view->setId(200);
+			$view->setTableId(100);
+			return $tableId === 100 ? [$view] : [];
+		});
 		return new ManifestImportService(
 			$manifestService ?? $this->manifestService,
 			new ManifestValidator(),
@@ -104,11 +115,17 @@ class ManifestImportServiceTest extends TestCase {
 			$this->rowSleeveMapper,
 			$this->permissionsService,
 			$this->rowAuditScope,
+			new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 			$this->settingsService,
 			$this->sidebarService,
 			$types ?? new GridWidgetTypes($this->createMock(IL10N::class), $this->createMock(ISecureRandom::class)),
 			$this->config,
 			$nodeRelMapper ?? $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class),
+			$shareMapper ?? $this->createMock(\OCA\Tables\Db\ShareMapper::class),
+			$columnMapper ?? $this->createMock(\OCA\Tables\Db\ColumnMapper::class),
+			$viewMapper,
+			$applicationMapper,
+			$this->pageListService,
 		);
 	}
 
@@ -887,9 +904,94 @@ class ManifestImportServiceTest extends TestCase {
 		$incoming['menu'] = [];
 		$incoming['pages'][0]['widgets'] = [];
 		$plan = $service->preview(1, $incoming, 'alice', true);
-		$this->assertContains(['table' => 'projects', 'applications' => 2], $plan['breaks']);
+		$this->assertSame([['table' => 'projects', 'reason' => 'the applications Sales and Support also use it.']], $plan['kept']);
+		$this->assertSame('keep', array_column($plan['tables'], 'action', 'slug')['projects']);
 		$this->assertNotContains(['page' => 'home', 'widget' => 'Go to', 'target' => 'table:projects'], $plan['breaks'], 'the widget goes with the import');
+	}
 
+	/**
+	 * A manifest without the table `projects`, imported with the delete option.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function withoutProjects(): array {
+		$incoming = $this->example;
+		$incoming['tables'] = [];
+		$incoming['nodes'] = array_values(array_filter($incoming['nodes'], static fn (array $node): bool => $node['table'] !== 'projects'));
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => !isset($item['target']['table'])));
+		foreach ($incoming['menu'] as $index => $item) {
+			$incoming['menu'][$index]['parent'] = null;
+		}
+		$incoming['menu'] = array_values(array_filter($incoming['menu'], static fn (array $item): bool => ($item['target']['page'] ?? null) === 'home'));
+		$incoming['pages'] = array_values(array_filter($incoming['pages'], static fn (array $page): bool => $page['slug'] === 'home'));
+		$incoming['pages'][0]['widgets'] = [];
+		$this->pageService->method('find')->willReturn(['id' => 10, 'version' => 1]);
+		return $incoming;
+	}
+
+	public function testADeleteImportKeepsATableAViewOfWhichAnotherApplicationHolds(): void {
+		$nodeRelMapper = $this->createMock(\OCA\Tables\Db\ApplicationNodeRelationMapper::class);
+		$nodeRelMapper->method('getContextIdsForNode')->willReturnCallback(static fn (int $nodeId, int $nodeType): array => $nodeId === 200 && $nodeType === AppInfo::NODE_TYPE_VIEW ? [1, 7] : [1]);
+		$service = $this->buildService(nodeRelMapper: $nodeRelMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+		$this->db->expects($this->once())->method('commit');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'the application Sales also uses it.']], $result['kept']);
+		$this->assertSame('keep', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
+	}
+
+	public function testADeleteImportKeepsATableThatIsSharedOnItsOwn(): void {
+		$shareMapper = $this->createMock(\OCA\Tables\Db\ShareMapper::class);
+		$shareMapper->method('findAllSharesForNode')->willReturnCallback(static fn (string $nodeType, int $nodeId): array => $nodeType === 'table' && $nodeId === 100 ? [new \OCA\Tables\Db\Share()] : []);
+		$service = $this->buildService(shareMapper: $shareMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$plan = $service->preview(1, $this->withoutProjects(), 'alice', true);
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'it is shared with others.']], $plan['kept']);
+		$this->assertSame($plan['kept'], $result['kept']);
+	}
+
+	public function testADeleteImportKeepsATableARelationColumnOfAnotherTablePointsAt(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(555);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'view', 'targetId' => 200]));
+		$own = new \OCA\Tables\Db\Column();
+		$own->setTableId(101);
+		$own->setType('relation');
+		$own->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->with('relation')->willReturn([$own, $relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->never())->method('delete');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([['table' => 'projects', 'reason' => 'a relation column in another table points at it.']], $result['kept']);
+	}
+
+	public function testADeleteImportDeletesATableOnlyThisApplicationUses(): void {
+		$relation = new \OCA\Tables\Db\Column();
+		$relation->setTableId(101);
+		$relation->setType('relation');
+		$relation->setCustomSettings(json_encode(['relationType' => 'table', 'targetId' => 100]));
+		$columnMapper = $this->createMock(\OCA\Tables\Db\ColumnMapper::class);
+		$columnMapper->method('findAllByType')->willReturn([$relation]);
+		$service = $this->buildService(columnMapper: $columnMapper);
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->tableService->expects($this->once())->method('delete')->with(100, 'alice');
+
+		$result = $service->import(1, $this->withoutProjects(), 'alice', true);
+
+		$this->assertSame([], $result['kept']);
+		$this->assertSame('absent', array_column($result['plan']['tables'], 'action', 'slug')['projects']);
 	}
 
 	public function testRowsMissingByUuidAreInsertedWithTheirUuidAndKnownRowsAreLeftAlone(): void {
@@ -1161,6 +1263,78 @@ class ManifestImportServiceTest extends TestCase {
 		$this->service->import(1, $incoming, 'alice');
 	}
 
+	/**
+	 * A list page as the manifest export gives it: on the view of a table, with list settings
+	 * that name a column the view does not show and one the table does not have.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function listPage(): array {
+		return ['slug' => 'open_list', 'type' => 'list', 'title' => 'Open projects', 'icon' => null, 'description' => null, 'source' => ['table' => 'projects', 'view' => 'open_projects'],
+			'listSettings' => ['columns' => ['budget', 'name', 'client'], 'sort' => [['column' => 'budget', 'mode' => 'DESC'], ['column' => 'gone', 'mode' => 'ASC']], 'quickFilters' => ['name'], 'opensDetail' => false], 'widgets' => []];
+	}
+
+	public function testAListPageRoundTripsThroughTheManifestAndTheArchiveLayoutWithItsViewAndListSettings(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = self::listPage();
+		$parts = \OCA\Tables\Service\ApplicationArchiveLayout::split($incoming);
+		$tables = [];
+		foreach ($parts as $path => $part) {
+			if (str_starts_with($path, \OCA\Tables\Service\ApplicationArchiveLayout::TABLES_DIRECTORY)) {
+				$tables[(string)$part['slug']] = $part;
+			}
+		}
+		$fromArchive = \OCA\Tables\Service\ApplicationArchiveLayout::join($parts[\OCA\Tables\Service\ApplicationArchiveLayout::METADATA_PATH], $tables, $parts[\OCA\Tables\Service\ApplicationArchiveLayout::PAGES_PATH]);
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([50 => ['node_type' => AppInfo::NODE_TYPE_TABLE, 'node_id' => 100], 51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->expects($this->once())->method('createListPage')->with(1, 'Open projects', 51, 'open_list', null, null)->willReturn(['id' => 15, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 15, 'Open projects', null, '', '', null, 1, 51, null)->willReturn([]);
+		$this->pageListService->expects($this->once())->method('setListSettings')
+			->with(1, 15, ['columns' => [1002, 1000], 'sort' => [['columnId' => 1002, 'mode' => 'DESC']], 'quickFilters' => [1000], 'opensDetail' => false], 'alice')
+			->willReturn([]);
+
+		$result = $this->service->import(1, $fromArchive, 'alice');
+
+		$this->assertSame(['client', 'gone'], array_column($result['plan']['pages'], null, 'slug')['open_list']['droppedColumns']);
+	}
+
+	public function testTheDryRunNamesTheColumnsAListPageLosesAndSavesNothing(): void {
+		$incoming = $this->example;
+		$incoming['pages'][] = self::listPage();
+		$this->pageService->expects($this->never())->method('createListPage');
+		$this->pageListService->expects($this->never())->method('setListSettings');
+
+		$page = array_column($this->service->preview(1, $incoming, 'alice')['pages'], null, 'slug')['open_list'];
+
+		$this->assertSame(['slug' => 'open_list', 'action' => 'create', 'changed' => [], 'droppedColumns' => ['client', 'gone']], $page);
+	}
+
+	public function testAListPageOfAnOlderManifestKeepsItsStoredListSettings(): void {
+		$incoming = $this->example;
+		$page = self::listPage();
+		unset($page['listSettings']);
+		$incoming['pages'][] = $page;
+		$context = new \OCA\Tables\Db\Application();
+		$context->setNodes([51 => ['node_type' => AppInfo::NODE_TYPE_VIEW, 'node_id' => 200]]);
+		$this->contextService->method('findById')->willReturn($context);
+		$this->pageService->method('createListPage')->willReturn(['id' => 15, 'version' => 1]);
+		$this->pageListService->expects($this->never())->method('setListSettings');
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
+	public function testImportCreatesARoadmapPageWithItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'done']]];
+		$incoming = $this->example;
+		$incoming['pages'][] = ['slug' => 'plans', 'type' => 'roadmap', 'title' => 'Plans', 'icon' => null, 'description' => null, 'settings' => $settings, 'widgets' => []];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$this->pageService->expects($this->once())->method('createRoadmapPage')->with(1, 'Plans', 'plans', null, null, $settings)->willReturn(['id' => 16, 'version' => 1]);
+		$this->pageService->expects($this->once())->method('update')->with(1, 16, 'Plans', null, '', '', [], 1, null, null, $settings)->willReturn([]);
+
+		$this->service->import(1, $incoming, 'alice');
+	}
+
 	public function testThePreviewOfANewApplicationComparesTheStartPageAsTheImportDoes(): void {
 		$incoming = $this->example;
 		$incoming['pages'][0] = ['slug' => 'dashboard', 'type' => 'startpage', 'title' => null, 'icon' => null, 'description' => null, 'widgets' => []];
@@ -1239,6 +1413,24 @@ class ManifestImportServiceTest extends TestCase {
 
 		$this->assertSame([['page' => 'home'], ['page' => 'client_report'], ['table' => 'projects'], ['view' => 'projects/open_projects']], array_column($received, 'target'));
 		$this->assertSame([null, null, null, 2], array_column($received, 'parent'));
+	}
+
+	public function testAMenuItemLimitedToGroupsStaysLimited(): void {
+		$incoming = $this->example;
+		$incoming['menu'][3]['groups'] = ['casework'];
+		$this->contextService->method('findById')->willReturn(new \OCA\Tables\Db\Application());
+		$received = null;
+		$this->menuService->expects($this->once())->method('import')->willReturnCallback(function ($ctx, array $exported) use (&$received) {
+			$received = $exported;
+			return [];
+		});
+
+		$plan = $this->service->preview(1, $incoming, 'alice');
+		$this->service->import(1, $incoming, 'alice');
+
+		$this->assertSame(['target' => ['page' => 'client_report'], 'action' => 'change', 'changed' => ['groups']], $plan['menu'][3]);
+		$this->assertSame(['casework'], $received[3]['groups']);
+		$this->assertArrayNotHasKey('groups', $received[0]);
 	}
 
 	public function testAnUnchangedMenuIsNotSaved(): void {

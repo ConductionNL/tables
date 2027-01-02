@@ -13,6 +13,7 @@ use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Service\BuildiqManifestConverter;
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class BuildiqManifestConverterTest extends TestCase {
@@ -120,7 +121,7 @@ class BuildiqManifestConverterTest extends TestCase {
 		return ['empty' => [''], 'punctuation' => ['!!!'], 'Cyrillic' => ['Дела'], 'digits' => ['42'], 'default form' => ['application_7']];
 	}
 
-	/** @dataProvider namesWithoutLetters */
+	#[DataProvider('namesWithoutLetters')]
 	public function testANameThatGivesNoSlugNeverGivesTheSlugOfAnApplicationMadeWithoutOne(string $name): void {
 		$package = json_decode((string)file_get_contents(self::FIXTURE), true, 512, JSON_THROW_ON_ERROR);
 		$package['app']['name'] = $name;
@@ -173,7 +174,7 @@ class BuildiqManifestConverterTest extends TestCase {
 		return ['negative' => [-5], 'zero' => [0], 'text' => ['abc'], 'fraction' => [2.5]];
 	}
 
-	/** @dataProvider badMaxLengths */
+	#[DataProvider('badMaxLengths')]
 	public function testAMaxLengthThatIsNoWholeNumberAboveZeroIsReported(mixed $maxLength): void {
 		$result = (new BuildiqManifestConverter())->convert(['app' => ['name' => 'X', 'icon' => 'star'], 'schemas' => ['Thing' => ['properties' => ['code' => ['type' => 'string', 'maxLength' => $maxLength]]]]]);
 

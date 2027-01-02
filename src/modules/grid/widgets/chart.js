@@ -103,3 +103,15 @@ export function linePoints(rows, width, height) {
 		y: height - height * percentOf(row.total, maximum) / 100,
 	}))
 }
+
+/**
+ * Whether a failed read of the grouped values was refused for holding more rows or
+ * groups than the server groups at once, rather than for another reason.
+ *
+ * @param {object|undefined} error the error of the failed request
+ * @return {boolean}
+ */
+export function isTooLargeAnswer(error) {
+	const message = error?.response?.data?.ocs?.data?.message
+	return error?.response?.status === 400 && typeof message === 'string' && /\bat most \d+ (rows|groups)\b/.test(message)
+}

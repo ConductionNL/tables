@@ -44,7 +44,7 @@ describe('TileWidget', () => {
 		const { component, rendered } = await loadSfc('src/modules/grid/widgets/TileWidget.vue', stubs)
 		await render(component, { settings: { heading: 'Site', link: { kind: 'url', target: 'https://example.org' } } })
 		const [card] = props(rendered, 'NcCard')
-		assert.equal(card.href, 'https://example.org')
+		assert.equal(card.href, 'https://example.org/')
 		assert.equal(card.target, '_blank')
 	})
 

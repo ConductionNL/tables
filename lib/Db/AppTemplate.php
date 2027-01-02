@@ -70,10 +70,24 @@ class AppTemplate extends Entity implements \JsonSerializable {
 	}
 
 	/**
+	 * The manifest an application is created from. An instance-wide template keeps the rows
+	 * of its owner stored but never hands them out.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function getHandedOutManifest(): array {
+		$manifest = $this->getManifestArray();
+		if ($this->getInstanceWide()) {
+			unset($manifest['rows']);
+		}
+		return $manifest;
+	}
+
+	/**
 	 * Whether the template copies rows into an application created from it.
 	 */
 	public function hasRows(): bool {
-		$rows = $this->getManifestArray()['rows'] ?? [];
+		$rows = $this->getHandedOutManifest()['rows'] ?? [];
 		return is_array($rows) && array_filter($rows) !== [];
 	}
 }

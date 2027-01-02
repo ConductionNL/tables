@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Db;
 
 use OCA\Tables\Db\Column;
 use OCA\Tables\Dto\Column as ColumnDto;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ColumnFormatTest extends TestCase {
@@ -32,9 +33,7 @@ class ColumnFormatTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider subtypeProvider
-	 */
+	#[DataProvider('subtypeProvider')]
 	public function testOnlyTextLinesAndPlainNumbersAcceptAFormat(string $type, string $subtype, bool $accepts): void {
 		$this->assertSame($accepts, Column::acceptsFormat($type, $subtype));
 	}

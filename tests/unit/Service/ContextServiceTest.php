@@ -1253,9 +1253,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidSchemeNodePermissions
-	 */
+	#[DataProvider('invalidSchemeNodePermissions')]
 	public function testASchemeImportWithInvalidNodePermissionsIsRefusedBeforeAnyWrite(mixed $permissions): void {
 		$this->tableMapper->expects($this->never())->method('findByUuid');
 		$this->viewMapper->expects($this->never())->method('findByUuid');
@@ -1282,9 +1280,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedNodePermissions
-	 */
+	#[DataProvider('importedNodePermissions')]
 	public function testAnImportedNodeWithoutPermissionsGetsRead(array $permissions, int $expected, bool $logged): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 8;
@@ -1374,9 +1370,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider importedMenus
-	 */
+	#[DataProvider('importedMenus')]
 	public function testAnImportedApplicationGetsOnlyTheStartPageItemWhenItsMenuKeepsNoItemOrNoneForTheStartPage(array $kept, int $seeded, int $cleared): void {
 		$this->contextMapper->method('insert')->willReturnCallback(static function (Application $context): Application {
 			$context->id = 9;
@@ -1869,9 +1863,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider tablesThatCannotBeModified
-	 */
+	#[DataProvider('tablesThatCannotBeModified')]
 	public function testImportingASchemeRefusesToModifyATableThatIsNotHereOrCannotBeManagedBeforeWriting(mixed $uuid, ?int $tableId): void {
 		$this->tableMapper->method('findAllByUuids')->willReturn($tableId === null ? [] : [$this->table($tableId, self::TABLE_UUID)]);
 		$this->permissionsService->method('canManageTable')->willReturn(false);
@@ -1917,9 +1909,7 @@ final class ContextServiceTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider nodesThatCannotBeImported
-	 */
+	#[DataProvider('nodesThatCannotBeImported')]
 	public function testImportingASchemeRefusesANodeThatCannotBeImportedAlikeBeforeWriting(mixed $node): void {
 		$this->contextMapper->method('findById')->willReturn($this->contextWithNodes([]));
 		$this->tableMapper->method('findAllByUuids')->willReturnCallback(fn (array $uuids): array => in_array(self::TABLE_UUID, $uuids, true) ? [$this->table(5, self::TABLE_UUID)] : []);

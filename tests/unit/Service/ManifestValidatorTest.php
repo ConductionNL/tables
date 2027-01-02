@@ -11,6 +11,7 @@ namespace OCA\Tables\Tests\Unit\Service;
 
 use OCA\Tables\Service\ManifestService;
 use OCA\Tables\Service\ManifestValidator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ManifestValidatorTest extends TestCase {
@@ -128,9 +129,9 @@ class ManifestValidatorTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider keywordCases
 	 * @param array<string, mixed> $schema
 	 */
+	#[DataProvider('keywordCases')]
 	public function testEachKeywordIsChecked(array $schema, mixed $value, bool $valid): void {
 		$this->assertSame($valid, $this->validator->validate($value, $schema) === []);
 	}

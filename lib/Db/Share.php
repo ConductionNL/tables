@@ -89,6 +89,14 @@ class Share extends EntitySuper implements JsonSerializable {
 	}
 
 	/**
+	 * Whether the share gives a table or a view, the only nodes the public row and column
+	 * routes serve.
+	 */
+	public function isOfTableOrView(): bool {
+		return in_array($this->nodeType, ['table', 'view'], true);
+	}
+
+	/**
 	 * @psalm-return TablesShare
 	 */
 	public function jsonSerialize(): array {
