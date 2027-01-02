@@ -26,6 +26,17 @@
 						:tabbable="true"
 						data-cy="createContextTemplate"
 						@set-template="chooseTemplate(template)" />
+					<NcButton
+						v-if="ownsTemplate(template)"
+						type="tertiary"
+						:aria-label="t('tables', 'Delete template {name}', { name: template.name })"
+						:title="t('tables', 'Delete template')"
+						data-cy="createContextTemplateDelete"
+						@click.prevent="deleteTemplate(template)">
+						<template #icon>
+							<DeleteOutline :size="20" />
+						</template>
+					</NcButton>
 				</div>
 				<div v-for="example in examples" :key="'example-' + example.slug" class="col-2 block space-R space-B">
 					<NcTile
@@ -93,7 +104,7 @@
 
 <script>
 import { NcDialog, NcButton, NcIconSvgWrapper, NcActionCheckbox } from '@nextcloud/vue'
-import { showError } from '@nextcloud/dialogs'
+import { showConfirmation, showError } from '@nextcloud/dialogs'
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import NcTile from '../../shared/components/ncTile/NcTile.vue'
@@ -107,6 +118,7 @@ import { NAV_ENTRY_MODE } from '../../shared/constants.ts'
 import { createThenLoad } from '../../shared/utils/createThenLoad.js'
 import { useTablesStore } from '../../store/store.js'
 import { mapActions } from 'pinia'
+import DeleteOutline from 'vue-material-design-icons/DeleteOutline.vue'
 
 export default {
 	name: 'CreateContext',
@@ -118,6 +130,7 @@ export default {
 		NcContextResource,
 		NcActionCheckbox,
 		NcTile,
+		DeleteOutline,
 	},
 	mixins: [svgHelper, permissionBitmask],
 	props: {
@@ -252,6 +265,35 @@ export default {
 				this.examples = (await axios.get(generateOcsUrl('/apps/tables/api/2/application-templates'))).data.ocs.data ?? []
 			} catch (e) {
 				this.examples = []
+			}
+		},
+		ownsTemplate(template) {
+			return template.ownerId === getCurrentUser()?.uid
+		},
+		async deleteTemplate(template) {
+			let confirmed = false
+			try {
+				confirmed = await showConfirmation({
+					name: t('tables', 'Delete template'),
+					text: t('tables', 'Delete the template {name}? Applications made from it stay.', { name: template.name }),
+					labelConfirm: t('tables', 'Delete'),
+					labelReject: t('tables', 'Cancel'),
+				})
+			} catch {
+				// Closing the dialog keeps the template
+			}
+			if (!confirmed) {
+				return
+			}
+			try {
+				await axios.delete(generateOcsUrl('/apps/tables/api/2/templates/{templateId}', { templateId: template.id }))
+			} catch (e) {
+				showError(e.response?.data?.ocs?.data?.message ?? t('tables', 'Could not delete the template'))
+				return
+			}
+			this.appTemplates = this.appTemplates.filter(({ id }) => id !== template.id)
+			if (this.templateId === template.id) {
+				this.chooseEmpty()
 			}
 		},
 		chooseEmpty() {

@@ -90,6 +90,28 @@ class AppTemplateController extends AOCSController {
 	}
 
 	/**
+	 * [api v2] List every application template of the instance
+	 *
+	 * Lets an admin see the templates of all users, to curate which are instance-wide.
+	 * Admins only.
+	 *
+	 * @return DataResponse<Http::STATUS_OK, list<TablesAppTemplate>, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 *
+	 * 200: Templates returned, newest first
+	 * 403: The user is not an admin
+	 */
+	#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+	public function indexAll(): DataResponse {
+		try {
+			return new DataResponse($this->templateService->findAllForAdmin($this->userId));
+		} catch (PermissionError $e) {
+			return $this->handlePermissionError($e);
+		} catch (\Throwable $e) {
+			return $this->handleError($e);
+		}
+	}
+
+	/**
 	 * [api v2] Create an application from a template
 	 *
 	 * Creates a new application owned by the user with the tables, pages, widgets and

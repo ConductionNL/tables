@@ -191,6 +191,24 @@ class AppTemplateServiceTest extends TestCase {
 		$this->service->setInstanceWide(3, 'alice', true);
 	}
 
+	public function testAnAdminListsEveryTemplateOfTheInstance(): void {
+		$mine = $this->template(3, 'alice');
+		$theirs = $this->template(4, 'bob');
+		$theirs->setInstanceWide(true);
+		$this->mapper->expects($this->once())->method('findAll')->willReturn([$theirs, $mine]);
+
+		$listed = $this->service->findAllForAdmin('admin');
+
+		$this->assertSame([[4, 'bob', true], [3, 'alice', false]], array_map(static fn (array $t): array => [$t['id'], $t['ownerId'], $t['instanceWide']], $listed));
+	}
+
+	public function testOnlyAnAdminListsEveryTemplate(): void {
+		$this->mapper->expects($this->never())->method('findAll');
+
+		$this->expectException(PermissionError::class);
+		$this->service->findAllForAdmin('alice');
+	}
+
 	public function testAnInstanceWideTemplateIsUsableByEveryoneButDeletedOnlyByItsOwner(): void {
 		$shared = $this->template(3, 'alice');
 		$shared->setInstanceWide(true);

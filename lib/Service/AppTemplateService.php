@@ -78,6 +78,20 @@ class AppTemplateService {
 	}
 
 	/**
+	 * Every template of the instance, for the admin who curates them.
+	 *
+	 * @return list<array{id: int, name: string, ownerId: string, createdAt: int, instanceWide: bool, hasRows: bool}>
+	 * @throws PermissionError when the user is not an admin
+	 * @throws Exception
+	 */
+	public function findAllForAdmin(string $userId): array {
+		if (!$this->groupManager->isAdmin($userId)) {
+			throw new PermissionError('Only an admin can list every template.');
+		}
+		return array_map(static fn (AppTemplate $template): array => $template->jsonSerialize(), $this->mapper->findAll());
+	}
+
+	/**
 	 * The manifest of a template the user may use.
 	 *
 	 * @return array<string, mixed>
