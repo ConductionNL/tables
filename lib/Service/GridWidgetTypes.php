@@ -124,7 +124,11 @@ class GridWidgetTypes {
 						['value' => 'fields', 'label' => $this->l10n->t('Fields')],
 						['value' => 'metadata', 'label' => $this->l10n->t('Metadata')],
 						['value' => 'tags', 'label' => $this->l10n->t('Tags')],
+						['value' => 'nextStep', 'label' => $this->l10n->t('Next step')],
 					]],
+					'checklist' => ['type' => 'text', 'title' => $this->l10n->t('Next step checklist'), 'default' => '', 'hint' => $this->l10n->t('One step per line, shown when the widget shows the next step')],
+					'actionLabel' => ['type' => 'string', 'title' => $this->l10n->t('Next step button'), 'default' => ''],
+					'actionUrl' => ['type' => 'link', 'title' => $this->l10n->t('Next step button link'), 'default' => '', 'hint' => $this->l10n->t('A link starting with https:// or /')],
 				],
 			],
 			self::TYPE_TABS => [
@@ -210,6 +214,7 @@ class GridWidgetTypes {
 	private function sanitizeValue(string $label, array $property, mixed $value): string|array {
 		return match ($property['type']) {
 			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'link' => $this->sanitizeLink($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
 			'tabs' => $this->sanitizeTabs($label, $value, $property['required'] ?? false, $property['maxItems'] ?? self::MAX_TABS),
 		};
@@ -268,6 +273,20 @@ class GridWidgetTypes {
 			throw new BadRequestError('Widget setting ' . $label . ' is required.');
 		}
 		return $value;
+	}
+
+	/**
+	 * A link a user may follow: empty, an http(s) address or a path on this server.
+	 *
+	 * @throws BadRequestError
+	 */
+	private function sanitizeLink(string $label, mixed $value): string {
+		$link = TextHelper::trim($this->sanitizeText($label, $value, false));
+		$isPath = str_starts_with($link, '/') && !str_starts_with($link, '//');
+		if ($link !== '' && !$isPath && preg_match('#^https?://\S+$#i', $link) !== 1) {
+			throw new BadRequestError('Widget setting ' . $label . ' must be empty, an http(s) link or a path starting with /.');
+		}
+		return $link;
 	}
 
 	/**
