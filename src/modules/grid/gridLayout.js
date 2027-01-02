@@ -18,6 +18,9 @@ export const PAGE_TYPE_LINKS = 'links'
 /** The page type of a page that shows the contents of one folder from Files. */
 export const PAGE_TYPE_FILES = 'files'
 
+/** The page type of a page that shows the rows of one table or view on a map. */
+export const PAGE_TYPE_MAP = 'map'
+
 /** Names of this form are kept for the names the server gives pages itself. */
 export const PAGE_SLUG_RESERVED = /^page_\d+$/
 
@@ -436,7 +439,7 @@ export function mergeLayout(layout, levelItems) {
 
 /**
  * The pages of an application in the order of its page bar: the start page, then the grid,
- * links and files pages in the order they were added.
+ * links, files and map pages in the order they were added.
  *
  * @param {object} context an application as the API returns it
  * @return {Array} its pages
@@ -445,7 +448,7 @@ export function contextPages(context) {
 	const pages = Object.values(context?.pages ?? {})
 	return [
 		...pages.filter(page => page.page_type === PAGE_TYPE_START),
-		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_LINKS, PAGE_TYPE_FILES].includes(page.page_type)).sort((a, b) => a.id - b.id),
+		...pages.filter(page => [PAGE_TYPE_GRID, PAGE_TYPE_LINKS, PAGE_TYPE_FILES, PAGE_TYPE_MAP].includes(page.page_type)).sort((a, b) => a.id - b.id),
 	]
 }
 
@@ -552,4 +555,27 @@ export function folderSearchBody(rootPath, fileId) {
 		<d:orderby/>
 	</d:basicsearch>
 </d:searchrequest>`
+}
+
+/**
+ * Config for a map page from what an editor holds: the source, and the map settings with
+ * the columns the chosen kind of map needs. Columns another kind uses are left out.
+ *
+ * @param {number|null} nodeRelId relation id of the table or view, or null
+ * @param {{geometry: string, latitudeField: string, longitudeField: string, geojsonField: string, titleField: string}} map the settings held
+ * @return {{nodeRelId: number|null, map: object}} the config to save
+ */
+export function mapConfig(nodeRelId, map) {
+	if (nodeRelId === null && !map.latitudeField && !map.longitudeField && !map.geojsonField) {
+		return { nodeRelId, map: {} }
+	}
+	const geojson = map.geometry === 'geojson'
+	return {
+		nodeRelId,
+		map: {
+			geometry: geojson ? 'geojson' : 'points',
+			...(geojson ? { geojsonField: map.geojsonField.trim() } : { latitudeField: map.latitudeField.trim(), longitudeField: map.longitudeField.trim() }),
+			titleField: map.titleField.trim(),
+		},
+	}
 }

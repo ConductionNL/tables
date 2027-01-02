@@ -10070,9 +10070,9 @@ export interface operations {
                      * @default grid
                      * @enum {string}
                      */
-                    readonly pageType?: "grid" | "links" | "files";
+                    readonly pageType?: "grid" | "links" | "files" | "map";
                     /**
-                     * @description Config of a links page (`{groups}`) or a files page (`{fileId}`, the file id of a folder or null); without it a links page starts with no cards and a files page without a folder
+                     * @description Config of a links page (`{groups}`), a files page (`{fileId}`, the file id of a folder or null) or a map page (`{nodeRelId, map}`, the source and the settings of a map); without it a links page starts with no cards, a files page without a folder and a map page without a source
                      * @default null
                      */
                     readonly config?: {

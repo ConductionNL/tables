@@ -104,7 +104,7 @@ class ContextPageController extends AOCSController {
 	 * @param string|null $icon Name of the icon shown with the title
 	 * @param string|null $description Description of the page
 	 * @param 'grid'|'links'|'files'|'map' $pageType Type of the page
-	 * @param array<string, mixed>|null $config Config of a links page (`{groups}`) a files page (`{fileId}`, the file id of a folder or null) or a map page (`{nodeRelId, map}`, the source and the settings of a map); without it a links page starts with no cards, a files page without a folder and a map page without a source
+	 * @param array<string, mixed>|null $config Config of a links page (`{groups}`), a files page (`{fileId}`, the file id of a folder or null) or a map page (`{nodeRelId, map}`, the source and the settings of a map); without it a links page starts with no cards, a files page without a folder and a map page without a source
 	 * @return DataResponse<Http::STATUS_OK, TablesPage, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Page created

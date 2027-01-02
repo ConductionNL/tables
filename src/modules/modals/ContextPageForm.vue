@@ -18,6 +18,7 @@
 				<NcRadioGroupButton :label="t('tables', 'Grid')" :value="PAGE_TYPE_GRID" data-cy="contextPageTypeGrid" />
 				<NcRadioGroupButton :label="t('tables', 'Links')" :value="PAGE_TYPE_LINKS" data-cy="contextPageTypeLinks" />
 				<NcRadioGroupButton :label="t('tables', 'Files')" :value="PAGE_TYPE_FILES" data-cy="contextPageTypeFiles" />
+				<NcRadioGroupButton :label="t('tables', 'Map')" :value="PAGE_TYPE_MAP" data-cy="contextPageTypeMap" />
 			</NcRadioGroup>
 			<NcTextField v-model="title"
 				:label="t('tables', 'Title')"
@@ -60,7 +61,7 @@
 <script>
 import { NcButton, NcDialog, NcRadioGroup, NcRadioGroupButton, NcTextArea, NcTextField } from '@nextcloud/vue'
 import IconField from '../../shared/components/ncIconPicker/IconField.vue'
-import { PAGE_TYPE_FILES, PAGE_TYPE_GRID, PAGE_TYPE_LINKS, isStartPage, pageSlugError } from '../grid/gridLayout.js'
+import { PAGE_TYPE_FILES, PAGE_TYPE_GRID, PAGE_TYPE_LINKS, PAGE_TYPE_MAP, isStartPage, pageSlugError } from '../grid/gridLayout.js'
 
 /**
  * Asks for the type, title, icon, slug and description of a new page, or for the title,
@@ -99,6 +100,7 @@ export default {
 			PAGE_TYPE_GRID,
 			PAGE_TYPE_LINKS,
 			PAGE_TYPE_FILES,
+			PAGE_TYPE_MAP,
 			pageType: PAGE_TYPE_GRID,
 			title: '',
 			icon: null,
