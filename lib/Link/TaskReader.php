@@ -79,10 +79,10 @@ class TaskReader {
 	 */
 	private function read(array $result): array {
 		$object = $result['objects'][0] ?? [];
-		$due = $object['DUE'][0][0] ?? null;
-		$status = strtoupper((string)($object['STATUS'][0][0] ?? ''));
+		$due = $object['DUE'][0] ?? null;
+		$status = strtoupper((string)($object['STATUS'][0] ?? ''));
 		return [
-			'title' => (string)($object['SUMMARY'][0][0] ?? ''),
+			'title' => (string)($object['SUMMARY'][0] ?? ''),
 			'due' => $due instanceof DateTimeInterface ? $due->format(DateTimeInterface::ATOM) : null,
 			'completed' => $status === 'COMPLETED' || isset($object['COMPLETED']),
 		];

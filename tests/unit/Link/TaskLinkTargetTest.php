@@ -30,9 +30,9 @@ class TaskLinkTargetTest extends TestCase {
 	}
 
 	private function task(string $uri, string $title, ?string $due = null, string $status = 'NEEDS-ACTION'): array {
-		$object = ['SUMMARY' => [[$title, []]], 'STATUS' => [[$status, []]]];
+		$object = ['SUMMARY' => [$title, []], 'STATUS' => [$status, []]];
 		if ($due !== null) {
-			$object['DUE'] = [[new DateTimeImmutable($due), []]];
+			$object['DUE'] = [new DateTimeImmutable($due), []];
 		}
 		return ['uri' => $uri, 'calendar-uri' => 'personal', 'objects' => [$object]];
 	}
