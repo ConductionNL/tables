@@ -134,6 +134,29 @@ final class FormConfig implements JsonSerializable {
 		return $steps === [] ? null : new self($steps, $this->afterSubmit, $this->confirmation);
 	}
 
+	/**
+	 * A copy whose column ids are swapped for the ids they map to, as after an import. A
+	 * column without a new id is left out, a step left empty goes, and null is returned
+	 * when no column is left.
+	 *
+	 * @param array<array-key, int> $newIds new column ids by old column id
+	 */
+	public function withColumnsMapped(array $newIds): ?self {
+		$steps = [];
+		foreach ($this->steps as $step) {
+			$columns = [];
+			foreach ($step['columns'] as $columnId) {
+				if (isset($newIds[$columnId])) {
+					$columns[] = $newIds[$columnId];
+				}
+			}
+			if ($columns !== []) {
+				$steps[] = ['title' => $step['title'], 'columns' => $columns];
+			}
+		}
+		return $steps === [] ? null : new self($steps, $this->afterSubmit, $this->confirmation);
+	}
+
 	public function toJson(): string {
 		return json_encode($this->jsonSerialize(), JSON_THROW_ON_ERROR);
 	}

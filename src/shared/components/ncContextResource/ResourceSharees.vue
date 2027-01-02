@@ -122,7 +122,11 @@ export default {
 		},
 
 		addShare(selectedItem) {
-			this.localValue = selectedItem
+			// the selection still carries the rights each sharee had when the dialog opened
+			this.localValue = selectedItem.map(item => ({
+				...item,
+				rights: this.localSharees.find(known => known.key === item.key)?.rights ?? item.rights,
+			}))
 		},
 
 		filterOutUnwantedItems(items) {
