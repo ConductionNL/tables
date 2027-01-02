@@ -27,6 +27,7 @@ use Psr\Log\LoggerInterface;
 /**
  * @psalm-import-type TablesRowValidationError from ResponseDefinitions
  * @psalm-import-type TablesRowLock from ResponseDefinitions
+ * @psalm-import-type TablesPublicRowLock from ResponseDefinitions
  */
 abstract class AOCSController extends OCSController {
 
@@ -82,6 +83,20 @@ abstract class AOCSController extends OCSController {
 		return new DataResponse([
 			'message' => $this->n->t('The row is locked by %s.', [$e->lock->getUserId()]),
 			'lock' => $e->lock->jsonSerialize(),
+		], Http::STATUS_LOCKED);
+	}
+
+	/**
+	 * The answer to a caller without an account on a locked row: when the lock ends, not who holds it.
+	 *
+	 * @return DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesPublicRowLock}, array{}>
+	 */
+	protected function handlePublicRowLockedError(RowLockedError $e): DataResponse {
+		$this->logger->info('A locked row was encountered: ' . $e->getMessage(), ['exception' => $e]);
+		$lock = $e->lock->jsonSerialize();
+		return new DataResponse([
+			'message' => $this->n->t('The row is being edited by someone else. Try again later.'),
+			'lock' => ['rowId' => $lock['rowId'], 'expiresAt' => $lock['expiresAt']],
 		], Http::STATUS_LOCKED);
 	}
 

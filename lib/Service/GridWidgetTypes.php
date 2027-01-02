@@ -1356,7 +1356,9 @@ class GridWidgetTypes {
 		$isPath = str_starts_with($value, '/') && !str_starts_with($value, '//');
 		$scheme = strtolower((string)parse_url($value, PHP_URL_SCHEME));
 		$isWebAddress = in_array($scheme, ['http', 'https'], true) && filter_var($value, FILTER_VALIDATE_URL) !== false;
-		if (strlen($value) > self::URL_MAX_LENGTH || (!$isPath && !$isWebAddress)) {
+		// a browser reads a backslash as a slash and drops tabs and line breaks, so /\host opens another host
+		$hasUnsafeCharacter = preg_match('/[\\\\\s\x00-\x1f\x7f]/', $value) === 1;
+		if (strlen($value) > self::URL_MAX_LENGTH || $hasUnsafeCharacter || (!$isPath && !$isWebAddress)) {
 			throw new BadRequestError('Widget setting ' . $label . ' must be an http or https address or a path starting with /.');
 		}
 		return $value;

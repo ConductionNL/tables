@@ -26,9 +26,7 @@
 <script>
 import { NcButton } from '@nextcloud/vue'
 import { generateUrl } from '@nextcloud/router'
-
-// The server accepts only these; checked again here so a stored value can never run script
-const LINK_PATTERN = /^(https?:\/\/\S+|\/(?!\/)\S*)$/i
+import { widgetLink } from '../widgetLink.js'
 
 // A path in Files, as the server stores it
 
@@ -71,11 +69,11 @@ export default {
 		// The call to action, when it has both a label and a safe address; a path is inside this Nextcloud
 		link() {
 			const label = String(this.settings.linkLabel ?? '').trim()
-			const url = String(this.settings.linkUrl ?? '').trim()
-			if (label === '' || !LINK_PATTERN.test(url)) {
+			const target = widgetLink(this.settings.linkUrl)
+			if (label === '' || target === null) {
 				return null
 			}
-			return { label, href: url.startsWith('/') ? generateUrl(url) : url }
+			return { label, href: target.external ? target.url : generateUrl(target.url) }
 		},
 		backgroundImage() {
 			return String(this.settings.backgroundImage ?? '').trim()

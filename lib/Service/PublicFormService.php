@@ -47,6 +47,7 @@ class PublicFormService {
 		private readonly RowService $rowService,
 		private readonly ShareService $shareService,
 		private readonly IAppConfig $appConfig,
+		private readonly PermissionsService $permissionsService,
 	) {
 	}
 
@@ -58,7 +59,7 @@ class PublicFormService {
 	 * Shares a form page of an application by link, for submitting only.
 	 *
 	 * @throws NotFoundError when public forms are off, or the page is no form page of the application
-	 * @throws BadRequestError when the form lists a column a visitor may not fill
+	 * @throws BadRequestError when the form lists a column a visitor may not fill or cannot fill
 	 * @throws PermissionError when link sharing is not allowed
 	 * @throws InternalError
 	 * @throws Exception
@@ -71,7 +72,7 @@ class PublicFormService {
 		if ($page['pageType'] !== Page::TYPE_FORM) {
 			throw new NotFoundError('Page ' . $pageId . ' is not a form page');
 		}
-		$this->publicColumns($this->pageMapper->findById($pageId)->getFormConfig());
+		$this->publicColumns($this->pageMapper->findById($pageId)->getFormConfig(), true);
 		return $this->shareService->createFormLinkShare($pageId, $password);
 	}
 
@@ -174,7 +175,8 @@ class PublicFormService {
 	}
 
 	/**
-	 * The form page behind a link share that allows submitting.
+	 * The form page behind a link share that allows submitting. A link works only while its
+	 * creator may still manage the application of the page; otherwise it is not found.
 	 *
 	 * @throws NotFoundError
 	 * @throws PermissionError
@@ -196,6 +198,10 @@ class PublicFormService {
 		if ($page->getPageType() !== Page::TYPE_FORM || $page->getFormConfig() === null || $page->getNodeRelId() === null) {
 			throw new NotFoundError('No public form for this link');
 		}
+		$sender = $share->getSender();
+		if ($sender === null || $sender === '' || !$this->permissionsService->canManageContextById($page->getContextId(), $sender)) {
+			throw new NotFoundError('No public form for this link');
+		}
 		return $page;
 	}
 
@@ -203,12 +209,14 @@ class PublicFormService {
 	 * The form's columns in the order the form shows them, refused when one of them
 	 * points at other rows, other places or other people: a visitor has no user to
 	 * check access to a relation's rows, a link's target or the users and groups to pick.
+	 * A column that needs the visitor's own files, contacts or calendars is refused when
+	 * the form is shared, and left out of a form that was shared before it was added.
 	 *
 	 * @return list<Column>
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function publicColumns(?string $formJson): array {
+	private function publicColumns(?string $formJson, bool $sharing = false): array {
 		if ($formJson === null) {
 			throw new BadRequestError('The page has no form');
 		}
@@ -219,8 +227,23 @@ class PublicFormService {
 				|| ($column->getType() === Column::TYPE_TEXT && $column->getSubtype() === Column::SUBTYPE_TEXT_LINK)) {
 				throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
 			}
+			if (self::needsVisitorsOwnData($column)) {
+				if ($sharing) {
+					throw new BadRequestError('Column ' . $column->getId() . ' cannot be on a public form');
+				}
+				continue;
+			}
 			$byId[$column->getId()] = $column;
 		}
 		return array_values(array_filter(array_map(static fn (int $id): ?Column => $byId[$id] ?? null, $columnIds)));
+	}
+
+	/**
+	 * Whether a visitor could only fill the column from their own files, contacts or
+	 * calendars, which a visitor without an account does not have.
+	 */
+	private static function needsVisitorsOwnData(Column $column): bool {
+		return $column->getType() === Column::TYPE_FILE
+			|| ($column->getType() === Column::TYPE_TEXT && in_array($column->getSubtype(), [Column::SUBTYPE_TEXT_CONTACT, Column::SUBTYPE_TEXT_CALENDAR], true));
 	}
 }

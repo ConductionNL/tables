@@ -15,7 +15,7 @@
 				<FormPage :context="{ nodes: {} }"
 					:page="publicFormPage"
 					:share-token="tokenToUse"
-					:preset-columns="publicForm.columns" />
+					:preset-columns="publicFormColumns" />
 			</div>
 			<PublicMainWrapper v-else-if="tokenToUse" :token="tokenToUse" />
 		</div>
@@ -25,6 +25,7 @@
 <script>
 import { loadState } from '@nextcloud/initial-state'
 import FormPage from '../modules/form/FormPage.vue'
+import { parseCol } from '../shared/components/ncTable/mixins/columnParser.js'
 import PublicMainWrapper from '../modules/main/sections/PublicMainWrapper.vue'
 
 export default {
@@ -52,6 +53,10 @@ export default {
 		// The shared form as FormPage reads a page
 		publicFormPage() {
 			return { title: this.publicForm.title, description: this.publicForm.description, form: this.publicForm.form }
+		},
+		// The form's columns parsed as the app parses columns, so a time or a checkbox is checked and shown as such
+		publicFormColumns() {
+			return this.publicForm.columns.map(column => parseCol(column))
 		},
 		tokenToUse() {
 			return this.token || this.$route.params.token
