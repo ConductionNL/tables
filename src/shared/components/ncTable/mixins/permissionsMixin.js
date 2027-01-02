@@ -97,6 +97,10 @@ export default {
 		ownsContext(context) {
 			return context?.owner === getCurrentUser().uid
 		},
+		// Whether the user may change the application, as the server said when it sent it
+		canManageContext(context) {
+			return context?.canManage ?? this.ownsContext(context)
+		},
 
 	},
 }

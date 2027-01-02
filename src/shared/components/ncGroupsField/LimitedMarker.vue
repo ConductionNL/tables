@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
-	<span v-if="groups.length > 0"
+	<span v-if="groups !== null"
 		class="limited-marker"
 		:title="text"
 		data-cy="limitedMarker">
@@ -19,6 +19,7 @@ import AccountGroupOutline from 'vue-material-design-icons/AccountGroupOutline.v
 /**
  * Marks a menu item, page or widget that only some groups see, with the same wording as
  * the field that sets the groups. Only managers get the groups, so members never see it.
+ * An empty list marks an item whose groups were all deleted, which only managers see.
  */
 export default {
 	name: 'LimitedMarker',
@@ -26,13 +27,17 @@ export default {
 		AccountGroupOutline,
 	},
 	props: {
+		// Group ids, or null for everyone
 		groups: {
 			type: Array,
-			default: () => [],
+			default: null,
 		},
 	},
 	computed: {
 		text() {
+			if (this.groups.length === 0) {
+				return t('tables', 'Visible to managers only: the groups it was limited to no longer exist')
+			}
 			return t('tables', 'Visible to: {groups}', { groups: this.groups.join(', ') })
 		},
 	},

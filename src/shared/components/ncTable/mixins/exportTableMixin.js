@@ -9,12 +9,39 @@ import generalHelper from '../../../mixins/generalHelper.js'
 import {
 	TYPE_META_ID, TYPE_META_CREATED_BY, TYPE_META_CREATED_AT, TYPE_META_UPDATED_BY, TYPE_META_UPDATED_AT,
 } from '../../../../shared/constants.ts'
+import { fetchAllRows, listingSorting, pageOnlyFilters } from '../../../api/rowsListing.js'
+import { searchAndFilterRows } from './rowSearch.js'
 
 export default {
 
 	mixins: [generalHelper],
 
 	methods: {
+
+		/**
+		 * The rows a table that pages on the server exports, read from the server in its sort:
+		 * every row of the table or view, or every row that matches the search and filters.
+		 *
+		 * @param {{type: 'table'|'view', id: number}} target The table or view
+		 * @param {object} viewSetting The view setting of the table
+		 * @param {Array} columns The parsed columns of the table
+		 * @param {boolean} matching Only the rows that match the search and filters
+		 * @return {Promise<Array>} The rows
+		 */
+		async serverRowsToExport(target, viewSetting, columns, matching) {
+			const sorting = listingSorting(viewSetting)
+			if (!matching) {
+				return fetchAllRows(target, { sorting })
+			}
+			const rows = await fetchAllRows(target, {
+				sorting,
+				search: viewSetting?.searchString ?? '',
+				filters: viewSetting?.filter ?? [],
+				columns,
+			})
+			const filter = pageOnlyFilters(viewSetting?.filter, columns)
+			return filter.length > 0 ? searchAndFilterRows(rows, columns, { filter }) : rows
+		},
 
 		downloadCsv(rows, columns, fileName) {
 			if (!rows || rows.length === 0) {

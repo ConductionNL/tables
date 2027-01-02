@@ -71,7 +71,7 @@ deselect-all-rows        -> unselect all rows, e.g. after deleting selected rows
 				<template #actions>
 					<slot name="actions"
 						:is-filtered="isFilteredComputed"
-						:on-export-filtered="() => $emit('download-filtered-csv', getSearchedAndFilteredAndSortedRows)" />
+						:on-export-filtered="() => $emit('download-filtered-csv', serverPaging ? null : getSearchedAndFilteredAndSortedRows)" />
 				</template>
 			</CustomTable>
 			<NcEmptyContent v-else-if="config.canCreateRows && rows.length === 0"
@@ -115,16 +115,8 @@ import { useEventBusSubscriptions } from '../../composables/useEventBusSubscript
 import { parseCol } from './mixins/columnParser.js'
 import { AbstractColumn } from './mixins/columnClass.js'
 import { translate as t } from '@nextcloud/l10n'
-import {
-	TYPE_META_CREATED_AT,
-	TYPE_META_CREATED_BY,
-	TYPE_META_ID,
-	TYPE_META_UPDATED_AT,
-	TYPE_META_UPDATED_BY,
-} from '../../constants.ts'
-import { MetaColumns } from './mixins/metaColumns.js'
-import { MagicFields } from './mixins/magicFields.js'
-import { FilterIds, getFiltersForColumn } from './mixins/filter.js'
+import { searchAndFilterRows, sortRows } from './mixins/rowSearch.js'
+import { pageOnlyFilters } from '../../api/rowsListing.js'
 
 export default {
 	name: 'NcTable',
@@ -237,6 +229,7 @@ export default {
 		'delete-column',
 		'delete-row',
 		'delete-selected-rows',
+		// The rows to export; null under server paging for every row that matches, which only the server has
 		'download-filtered-csv',
 		'edit-column',
 		'edit-row',
@@ -294,125 +287,23 @@ export default {
 		sorting() {
 			return this.viewSetting?.sorting
 		},
+		// What the table applies to its rows itself. Under server paging the server searched,
+		// filtered and sorted the page, so only the filters the listing cannot express are left.
+		clientViewSetting() {
+			if (!this.serverPaging) {
+				return this.viewSetting
+			}
+			const filter = pageOnlyFilters(this.viewSetting?.filter, this.columns)
+			return filter.length > 0 ? { filter } : {}
+		},
 		getSearchedAndFilteredRows() {
-			// if we don't have to search and/or filter
-			if (!this.viewSetting?.filter?.length > 0 && !this.viewSetting?.searchString) {
-				// cleanup markers
-				if (this.rows && this.columns) {
-					this.rows.forEach(row => {
-						if (row && row.data) {
-							this.columns.forEach(column => {
-								const cell = row.data.find(item => item && item.columnId === column.id)
-								if (cell === undefined) {
-									return
-								}
-								delete cell.searchStringFound
-								delete cell.filterFound
-							})
-						}
-					})
-				}
-				return this.rows || []
-			}
-
-			const data = [] // array of rows
-			const searchString = this.viewSetting?.searchString
-			// each row
-			if (!this.rows || !this.columns) {
-				return []
-			}
-
-			for (const row of this.rows) {
-				if (!row || !row.data) {
-					continue
-				}
-				let filterStatusRow = null
-				let searchStatusRow = false
-
-				// each column in a row => cell
-				this.columns.forEach(column => {
-					let filterStatus = null
-					let searchStatus = true
-					const filters = getFiltersForColumn(column, this.viewSetting)
-					let cell
-					if (column.id < 0) {
-						cell = { columnId: column.id }
-						switch (column.id) {
-						case TYPE_META_ID:
-							cell.value = row.id
-							break
-						case TYPE_META_CREATED_BY:
-							cell.value = row.createdBy
-							break
-						case TYPE_META_UPDATED_BY:
-							cell.value = row.editedBy
-							break
-						case TYPE_META_CREATED_AT:
-							cell.value = row.createdAt
-							break
-						case TYPE_META_UPDATED_AT:
-							cell.value = row.editedAt
-							break
-						}
-					} else {
-						cell = row.data.find(item => item && item.columnId === column.id)
-					}
-
-					if (cell === undefined) {
-						const defaultValue = typeof column.default === 'function' ? column.default() : null
-						cell = { columnId: column.id, value: column.parseValue(defaultValue) }
-					}
-					// cleanup possible old markers
-					delete cell.searchStringFound
-					delete cell.filterFound
-
-					// apply filters (if any)
-					filters.forEach(fil => {
-						this.addMagicFieldsValues(fil)
-						if (filterStatus === null || filterStatus === true) {
-							filterStatus = column.isFilterFound(cell, fil)
-						}
-					})
-					// if we should search
-					if (searchString) {
-						searchStatus = column.isSearchStringFound(cell, searchString.toLowerCase())
-					}
-
-					// if filterStatus is null, this result should be ignored
-					if (filterStatus !== null && (filterStatusRow || filterStatusRow === null)) {
-						filterStatusRow = filterStatus
-					}
-
-					// filterStatusRow = filterStatus
-					searchStatusRow = searchStatusRow || searchStatus
-				})
-
-				if ((filterStatusRow || filterStatusRow === null) && searchStatusRow) {
-					data.push({ ...row })
-				}
-			}
-			return data
+			return searchAndFilterRows(this.rows, this.columns, this.clientViewSetting)
 		},
 		getSearchedAndFilteredAndSortedRows() {
-			const allColumns = this.columns.concat(MetaColumns)
-			const sort = (sortCols) => {
-				const sortColumn = allColumns.find(item => item.id === sortCols?.[0].columnId)
-				const nextSorts = []
-				for (let i = 1; i < sortCols.length; i++) {
-					const sortColumn = allColumns.find(item => item.id === sortCols[i].columnId)
-					nextSorts.push(sortColumn?.sort?.(sortCols[i].mode))
-				}
-				return [...this.getSearchedAndFilteredRows].sort(sortColumn?.sort?.(sortCols[0].mode, nextSorts))
+			if (this.serverPaging) {
+				return this.getSearchedAndFilteredRows
 			}
-
-			// if we have to sort
-			if (this.viewSetting?.presetSorting) {
-				return sort(this.viewSetting.presetSorting)
-			}
-			if (this.viewSetting?.sorting) {
-				return sort(this.viewSetting.sorting)
-			}
-			return this.getSearchedAndFilteredRows
+			return sortRows(this.getSearchedAndFilteredRows, this.columns, this.viewSetting?.presetSorting ?? this.viewSetting?.sorting)
 		},
 	},
 	watch: {
@@ -451,18 +342,6 @@ export default {
 		setSearchString(str) {
 			this.localViewSetting.searchString = str !== '' ? str : null
 			this.localViewSetting = JSON.parse(JSON.stringify(this.localViewSetting))
-		},
-		addMagicFieldsValues(filter) {
-			if (FilterIds.ContainsItem === filter.operator.id) {
-				return
-			}
-
-			Object.values(MagicFields).forEach(field => {
-				const newFilterValue = filter.value.replace('@' + field.id, field.replace)
-				if (filter.value !== newFilterValue) {
-					filter.magicValuesEnriched = newFilterValue
-				}
-			})
 		},
 	},
 }

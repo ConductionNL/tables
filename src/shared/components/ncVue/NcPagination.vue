@@ -17,8 +17,8 @@
 			<NcButton
 				v-if="!compact"
 				v-bind="linkProps(1, isFirstPage)"
-				:aria-label="t('First page')"
-				:title="t('First page')"
+				:aria-label="t('tables', 'First page')"
+				:title="t('tables', 'First page')"
 				:disabled="isFirstPage"
 				variant="tertiary"
 				@click="goToPage(1)">
@@ -28,8 +28,8 @@
 			</NcButton>
 			<NcButton
 				v-bind="linkProps(page - 1, isFirstPage)"
-				:aria-label="t('Previous page')"
-				:title="t('Previous page')"
+				:aria-label="t('tables', 'Previous page')"
+				:title="t('tables', 'Previous page')"
 				:disabled="isFirstPage"
 				variant="tertiary"
 				@click="goToPage(page - 1)">
@@ -43,13 +43,13 @@
 					<!-- The skipped pages: a menu with a field to go to any page -->
 					<NcActions
 						v-if="typeof item === 'string'"
-						:aria-label="t('Go to page')"
+						:aria-label="t('tables', 'Go to page')"
 						:open="openMenu === item"
 						@update:open="(open) => toggleMenu(item, open)">
 						<NcActionInput
 							v-model="jumpTarget"
 							type="number"
-							:label="t('Go to page')"
+							:label="t('tables', 'Go to page')"
 							:min="1"
 							:max="totalPages"
 							@submit="jumpToPage" />
@@ -58,7 +58,7 @@
 						v-else
 						v-bind="linkProps(item)"
 						:aria-current="item === page ? 'page' : undefined"
-						:aria-label="t('Page {page}', { page: item })"
+						:aria-label="t('tables', 'Page {page}', { page: item })"
 						:variant="item === page ? 'secondary' : 'tertiary'"
 						@click="goToPage(item)">
 						{{ item }}
@@ -68,8 +68,8 @@
 
 			<NcButton
 				v-bind="linkProps(page + 1, isLastPage)"
-				:aria-label="t('Next page')"
-				:title="t('Next page')"
+				:aria-label="t('tables', 'Next page')"
+				:title="t('tables', 'Next page')"
 				:disabled="isLastPage"
 				variant="tertiary"
 				@click="goToPage(page + 1)">
@@ -80,8 +80,8 @@
 			<NcButton
 				v-if="!compact"
 				v-bind="linkProps(totalPages, isLastPage)"
-				:aria-label="t('Last page')"
-				:title="t('Last page')"
+				:aria-label="t('tables', 'Last page')"
+				:title="t('tables', 'Last page')"
 				:disabled="isLastPage"
 				variant="tertiary"
 				@click="goToPage(totalPages)">
@@ -93,10 +93,10 @@
 
 		<div v-if="!compact && pageSizeOptions.length > 0" :class="$style.ncPagination__end">
 			<NcActions
-				:aria-label="t('Items per page')"
+				:aria-label="t('tables', 'Items per page')"
 				:open="openMenu === 'pageSize'"
 				@update:open="(open) => toggleMenu('pageSize', open)">
-				<NcActionCaption :name="t('Items per page')" />
+				<NcActionCaption :name="t('tables', 'Items per page')" />
 				<NcActionRadio
 					v-for="size in pageSizeOptions"
 					:key="size"
@@ -118,7 +118,7 @@ import { NcActionCaption, NcActionInput, NcActionRadio, NcActions, NcButton, NcI
 import { mdiChevronLeft, mdiChevronRight, mdiPageFirst, mdiPageLast } from '@mdi/js'
 import { computed, inject, nextTick, ref, useTemplateRef, watch, watchPostEffect } from 'vue'
 import { routerKey } from 'vue-router'
-import { t } from './l10n.ts'
+import { translate as t } from '@nextcloud/l10n'
 import { createElementId } from './createElementId.ts'
 
 /**
@@ -179,7 +179,7 @@ const props = withDefaults(defineProps<{
 	pageTo?: (page: number) => RouteLocationRaw
 }>(), {
 	pageSizeOptions: () => [],
-	ariaLabel: t('Pagination'),
+	ariaLabel: t('tables', 'Pagination'),
 	pageHref: undefined,
 	pageTo: undefined,
 })
@@ -241,7 +241,7 @@ watch(page, async () => {
 const rangeText = computed(() => {
 	const from = props.totalItems === 0 ? 0 : (page.value - 1) * pageSize.value + 1
 	const to = Math.min(page.value * pageSize.value, props.totalItems)
-	return t('{from}–{to} of {total}', { from, to, total: props.totalItems })
+	return t('tables', '{from}–{to} of {total}', { from, to, total: props.totalItems })
 })
 
 /**
@@ -344,7 +344,7 @@ function setPageSize(size: number | string) {
 // stay centered with the page size menu after them
 .ncPagination {
 	display: grid;
-	grid-template-columns: 1fr auto 1fr;
+	grid-template-columns: 1fr minmax(0, auto) 1fr;
 	align-items: center;
 	gap: calc(4 * var(--default-grid-baseline));
 	padding-block: calc(3 * var(--default-grid-baseline));
@@ -357,6 +357,8 @@ function setPageSize(size: number | string) {
 
 .ncPagination__nav {
 	display: flex;
+	// On a narrow screen the buttons take more rows instead of widening the page
+	flex-wrap: wrap;
 	grid-column: 2;
 	align-items: center;
 	justify-content: center;
@@ -365,6 +367,8 @@ function setPageSize(size: number | string) {
 
 .ncPagination__pages {
 	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
 	align-items: center;
 	gap: calc(2 * var(--default-grid-baseline));
 	margin: 0;
