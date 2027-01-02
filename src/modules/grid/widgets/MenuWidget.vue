@@ -16,7 +16,7 @@
 					compact
 					one-line>
 					<template v-if="editable" #indicator>
-						<LimitedMarker :groups="entry.item.groups ?? []" />
+						<LimitedMarker :groups="entry.item.groups ?? null" />
 					</template>
 					<template v-if="editable" #actions>
 						<NcActionButton :data-cy="'menuItemGroupsOpen-' + entry.id" @click="editing = entry.item">
@@ -29,7 +29,7 @@
 				</NcListItem>
 				<li v-else class="menu-widget__group-title" data-cy="menuWidgetGroup">
 					{{ entry.title }}
-					<LimitedMarker v-if="editable" :groups="entry.item.groups ?? []" />
+					<LimitedMarker v-if="editable" :groups="entry.item.groups ?? null" />
 				</li>
 				<NcListItem v-for="child in entry.children"
 					:key="child.id"
@@ -41,7 +41,7 @@
 					compact
 					one-line>
 					<template v-if="editable" #indicator>
-						<LimitedMarker :groups="child.item.groups ?? []" />
+						<LimitedMarker :groups="child.item.groups ?? null" />
 					</template>
 				</NcListItem>
 			</template>
@@ -71,7 +71,7 @@
 					</template>
 				</NcActions>
 				<template v-if="editable">
-					<LimitedMarker :groups="entry.item.groups ?? []" />
+					<LimitedMarker :groups="entry.item.groups ?? null" />
 					<NcButton variant="tertiary"
 						:aria-label="t('tables', 'Who sees {title}', { title: entry.title })"
 						:data-cy="'menuItemGroupsOpen-' + entry.id"
