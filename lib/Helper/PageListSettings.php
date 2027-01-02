@@ -117,6 +117,66 @@ final class PageListSettings {
 	}
 
 	/**
+	 * The list settings of a manifest, which name their columns by technical name, with
+	 * each name turned into the id `$columnMap` gives it. A column the map lacks is left
+	 * out; settings that are not an object read as the view's own list.
+	 *
+	 * @param mixed $settings `columns` and `quickFilters` as lists of names, `sort` as rules of `column` and `mode`, and `opensDetail`
+	 * @param array<string, int> $columnMap the id of each column the page shows, by technical name
+	 * @return TablesPageList|null
+	 */
+	public static function forImport(mixed $settings, array $columnMap): ?array {
+		if (!is_array($settings) || array_is_list($settings)) {
+			return null;
+		}
+		$ids = static function (mixed $names) use ($columnMap): array {
+			$ids = [];
+			foreach (is_array($names) ? $names : [] as $name) {
+				if (is_string($name) && isset($columnMap[$name])) {
+					$ids[] = $columnMap[$name];
+				}
+			}
+			return $ids;
+		};
+		$sort = [];
+		foreach (is_array($settings['sort'] ?? null) ? $settings['sort'] : [] as $rule) {
+			$name = is_array($rule) ? ($rule['column'] ?? null) : null;
+			if (is_string($name) && isset($columnMap[$name])) {
+				$sort[] = ['columnId' => $columnMap[$name], 'mode' => $rule['mode'] ?? 'ASC'];
+			}
+		}
+		try {
+			return self::normalize([
+				'columns' => array_slice(array_values(array_unique($ids($settings['columns'] ?? []))), 0, self::MAX_COLUMNS),
+				'sort' => array_slice($sort, 0, self::MAX_SORT_RULES),
+				'quickFilters' => array_slice(array_values(array_unique($ids($settings['quickFilters'] ?? []))), 0, self::MAX_QUICK_FILTERS),
+				'opensDetail' => $settings['opensDetail'] ?? true,
+			], array_values($columnMap));
+		} catch (BadRequestError) {
+			return null;
+		}
+	}
+
+	/**
+	 * The technical names the list settings of a manifest name that `$columnMap` lacks, in
+	 * the order they first appear.
+	 *
+	 * @param array<string, int> $columnMap the id of each column the page shows, by technical name
+	 * @return list<string>
+	 */
+	public static function unknownColumns(mixed $settings, array $columnMap): array {
+		if (!is_array($settings)) {
+			return [];
+		}
+		$names = [
+			...(is_array($settings['columns'] ?? null) ? $settings['columns'] : []),
+			...array_map(static fn (mixed $rule): mixed => is_array($rule) ? ($rule['column'] ?? null) : null, is_array($settings['sort'] ?? null) ? $settings['sort'] : []),
+			...(is_array($settings['quickFilters'] ?? null) ? $settings['quickFilters'] : []),
+		];
+		return array_values(array_unique(array_filter($names, static fn (mixed $name): bool => is_string($name) && !isset($columnMap[$name]))));
+	}
+
+	/**
 	 * @param TablesPageList|null $settings
 	 * @throws \JsonException
 	 */

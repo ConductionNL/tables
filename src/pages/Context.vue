@@ -4,12 +4,9 @@
 -->
 <template>
 	<div class="row main-context-view">
-		<ApplicationShell v-if="loading || activeContext"
+		<ApplicationShell v-if="loading || notFound || activeContext"
 			:loading="loading"
-			:application="activeContext"
-			:enabled-apps="enabledApps"
-			:setup-done="setupDone"
-			@setup-done="setupDone = true">
+			:application="notFound ? null : activeContext">
 			<div class="content context">
 				<div class="row first-row">
 					<h1 class="context__title" data-cy="context-title">
@@ -71,17 +68,19 @@
 						:target="openNode" />
 					<ErrorMessage v-else :message="t('tables', 'This table or view is not part of this application')" />
 				</template>
-				<SettingsPage v-else-if="activePage && activePage.pageType === PAGE_TYPE_SETTINGS"
+				<SettingsPage v-else-if="activePage && isSettingsPage(activePage)"
 					:key="'settings-' + activePage.id"
 					:context="activeContext"
 					:page="activePage"
 					:can-edit="canManage" />
 				<ErrorMessage v-else-if="activePage && detailRowMissing" :message="t('tables', 'This row could not be found')" />
-				<div v-else-if="activePage && activePage.pageType === pageTypeForm">
+				<div v-else-if="activePage && isFormPage(activePage)">
 					<FormShareLink v-if="canManage"
 						:key="'share-' + activePage.id"
 						:context-id="activeContextId"
-						:page-id="activePage.id" />
+						:page-id="activePage.id"
+						:form="activePage.form"
+						:table-id="tableIdOfNode(activePage.nodeRelId)" />
 					<FormPage :key="'form-' + activePage.id"
 						:context="activeContext"
 						:page="activePage"
@@ -145,7 +144,7 @@ import ListPage from '../modules/grid/ListPage.vue'
 import ApplicationPageRenderer from '../modules/application/ApplicationPageRenderer.vue'
 import ApplicationShell from '../modules/application/ApplicationShell.vue'
 import ContextPageForm from '../modules/modals/ContextPageForm.vue'
-import { PAGE_TYPE_FORM, PAGE_TYPE_SETTINGS, contextPages, detailPageForTable, detailRowTarget, isDetailPage, isListPage, isStartPage, nodeTarget, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
+import { contextPages, detailPageForTable, detailRowTarget, isDetailPage, isFormPage, isListPage, isSettingsPage, isStartPage, nodeTarget, pageTabId, pageTitle, rowTitle } from '../modules/grid/gridLayout.js'
 import DataWidget from '../modules/grid/widgets/DataWidget.vue'
 import { useDataStore } from '../store/data.js'
 import permissionsMixin from '../shared/components/ncTable/mixins/permissionsMixin.js'
@@ -175,10 +174,9 @@ export default {
 
 	data() {
 		return {
-			PAGE_TYPE_SETTINGS,
-			pageTypeForm: PAGE_TYPE_FORM,
 			loading: true,
-			setupDone: false,
+			// the application does not exist or the user may not open it
+			notFound: false,
 			icon: null,
 			context: null,
 			errorMessage: null,
@@ -202,9 +200,6 @@ export default {
 	},
 
 	computed: {
-		enabledApps() {
-			return Object.keys(window.OC?.appswebroots ?? {})
-		},
 		...mapState(useTablesStore, ['contexts', 'activeContextId', 'activeContext', 'tables']),
 		...mapState(useDataStore, ['getColumns']),
 		// The node relation of a table or view of the application that a menu item opened, else null
@@ -344,8 +339,18 @@ export default {
 
 	methods: {
 		pageTabId,
+		isFormPage,
 		isListPage,
+		isSettingsPage,
 		pageTitle,
+		/**
+		 * @param {number|null} nodeRelId a node of the application
+		 * @return {number|null} the id of the table behind the node, or null when it is no table
+		 */
+		tableIdOfNode(nodeRelId) {
+			const node = this.activeContext?.nodes?.[nodeRelId]
+			return node && parseInt(node.node_type) === NODE_TYPE_TABLE ? parseInt(node.node_id) : null
+		},
 		// The editor opened from the more menu, whose item is gone by now, so focus returns to the menu
 		closeSidebarEditor() {
 			this.sidebarEditorOpen = false
@@ -409,6 +414,14 @@ export default {
 			const ctx = this.activeContext
 			return ctx ? `${ctx.id}:${Object.keys(ctx.nodes || {}).sort().join(',')}` : null
 		},
+		/**
+		 * Shows that the application does not exist or may not be opened. The message keeps
+		 * the watcher from loading the same application again.
+		 */
+		showNotFound() {
+			this.notFound = true
+			this.errorMessage = getNotFoundError('application')
+		},
 		async reload() {
 			if (!this.activeContextId) {
 				return
@@ -426,6 +439,7 @@ export default {
 				this.loadedContextId = this.activeContextId
 				this.activePage = null
 				this.errorMessage = null
+				this.notFound = false
 			}
 			if (!this.context || parseInt(this.context.id) !== parseInt(this.activeContextId) || this.errorMessage) {
 				this.loading = true
@@ -437,9 +451,10 @@ export default {
 				this.context = this.contexts[index]
 
 				if (!this.context) {
-					this.errorMessage = t('tables', 'This application could not be found')
+					this.showNotFound()
 					return
 				}
+				this.notFound = false
 
 				this.loadedSignature = this.contextSignature()
 
@@ -447,8 +462,8 @@ export default {
 
 				await this.loadActivePage()
 			} catch (e) {
-				if (e.message === 'NOT_FOUND') {
-					this.errorMessage = getNotFoundError('application')
+				if (e.message === 'NOT_FOUND' || e?.response?.status === 403) {
+					this.showNotFound()
 				} else {
 					this.errorMessage = getGenericLoadError('application')
 					displayError(e, this.errorMessage)
@@ -507,11 +522,6 @@ export default {
 				await this.loadApplicationNodes()
 			}
 		},
-		/**
-		 * Reads the row a detail page shows. A detail page opened on a row the user cannot read,
-		 * or without a row by someone who cannot change the application, shows that the row
-		 * could not be found.
-		 */
 		openRowActivity() {
 			const target = this.detailRowOfPage
 			if (!target) {
@@ -529,6 +539,11 @@ export default {
 				tab: 'activity',
 			})
 		},
+		/**
+		 * Reads the row a detail page shows. A detail page opened on a row the user cannot read,
+		 * or without a row by someone who cannot change the application, shows that the row
+		 * could not be found.
+		 */
 		async loadDetailRow() {
 			const page = this.activePage
 			if (!isDetailPage(page)) {
@@ -566,11 +581,6 @@ export default {
 			}
 		},
 		/**
-		 * Opens a page from the page bar.
-		 *
-		 * @param {object} page a page of the application
-		 */
-		/**
 		 * Opens a row a form page created: on the detail page of its table in this
 		 * application, else on its table.
 		 *
@@ -584,6 +594,11 @@ export default {
 				this.$router.push({ path: '/table/' + tableId + '/row/' + rowId })
 			}
 		},
+		/**
+		 * Opens a page from the page bar.
+		 *
+		 * @param {object} page a page of the application
+		 */
 		openPage(page) {
 			if (isStartPage(page)) {
 				this.$router.push({ name: 'context', params: { contextId: this.activeContextId } })

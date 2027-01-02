@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -268,7 +268,7 @@ pm.test('the removed column is no longer listed', () => pm.expect(res.map(c => c
 `,
 	}),
 	step('Add a lookup row the user can link to', 'builder', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: Object.assign({}, useCase('lookupRow'), { name: 'Journey ' + get('runId') }) });`,
+		pre: 'send({ data: Object.assign({}, useCase(\'lookupRow\'), { name: \'Journey \' + get(\'runId\') }) });',
 		body: 'payload',
 		test: `
 status(200);
@@ -278,7 +278,7 @@ set('lookupRowId', String(id));
 `,
 	}),
 	step('A lookup row with a value outside its column limits is refused', 'builder', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: useCase('badLookupRow') });`,
+		pre: 'send({ data: useCase(\'badLookupRow\') });',
 		body: 'payload',
 		test: `
 refused([400]);
@@ -415,6 +415,26 @@ status(200);
 pm.test('a share with an account that does not exist is refused', () => pm.expect([400, 404]).to.include(pm.response.code));
 `,
 	}),
+	...[['the share route', `${APP}/share`, `${APP}/share`], ['api/1', `${APP}/api/1/shares`, `${APP}/api/1/shares`]].flatMap(([route, create, remove]) => [
+		step(`Sharing the application through ${route} with every flag sent as false gives no rights`, 'builder', 'POST', create, {
+			body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{outsiderUser}}', receiverType: 'user', permissionRead: false, permissionCreate: false, permissionUpdate: false, permissionDelete: false, permissionManage: false, displayMode: 0 },
+			test: `
+status(200);
+set('noRightsShareId', String(res.id));
+pm.test('the share carries no right', () => pm.expect([res.permissionRead, res.permissionCreate, res.permissionUpdate, res.permissionDelete, res.permissionManage]).to.eql([false, false, false, false, false]));
+`,
+		}),
+		step(`The outsider reads no row through the share without rights made through ${route}`, 'outsider', 'GET', `${API}/tables/{{mainTableId}}/rows?format=json`, {
+			test: `
+refused([403, 404]);
+`,
+		}),
+		step(`The share without rights made through ${route} is removed again`, 'builder', 'DELETE', `${remove}/{{noRightsShareId}}`, {
+			test: `
+status(200);
+`,
+		}),
+	]),
 ]))
 
 journeys.push(folder('5 User adds, edits, links and deletes rows', 'A member of the group works in the shared application: reads its pages, adds a row linked to a lookup row, edits it, finds it, and deletes it.', [
@@ -473,7 +493,7 @@ if (column) {
 `,
 	}),
 	step('A row without its mandatory title is refused', 'user', 'POST', `${API}/tables/{{mainTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: useCase('mainRowEdit') });`,
+		pre: 'send({ data: useCase(\'mainRowEdit\') });',
 		body: 'payload',
 		test: `
 refused([400]);
@@ -573,7 +593,7 @@ hasMessage();
 `,
 	}),
 	step('The user may not add rows to the lookup table, which is shared read only', 'user', 'POST', `${API}/tables/{{lookupTableId}}/rows?format=json&shape=object`, {
-		pre: `send({ data: { name: 'Not allowed' } });`,
+		pre: 'send({ data: { name: \'Not allowed\' } });',
 		body: 'payload',
 		test: `
 refused([403]);
@@ -828,7 +848,7 @@ hasMessage();
 `,
 	}),
 	step('Preview the import as a new application', 'builder', 'POST', `${API}/manifest/preview?format=json`, {
-		pre: `send({ manifest: get('manifestCopy') });`,
+		pre: 'send({ manifest: get(\'manifestCopy\') });',
 		body: 'payload',
 		test: `
 status(200);
@@ -843,7 +863,7 @@ pm.test('the refusal of an import without a manifest carries a message', () => p
 `,
 	}),
 	step('Import the manifest as a new application', 'builder', 'POST', `${API}/manifest/import?format=json`, {
-		pre: `send({ manifest: get('manifestCopy') });`,
+		pre: 'send({ manifest: get(\'manifestCopy\') });',
 		body: 'payload',
 		test: `
 status(200);
@@ -883,8 +903,8 @@ pm.test('the copy on the same instance holds the ' + total + ' exported rows', (
 status(200);
 pm.test('it is an application file', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/vnd.nextcloud.tables.app+zip'));
 pm.test('it is a ZIP', () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql('PK'));
-const fileName = pm.collectionVariables.get('appName').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase() + '.tablesapp';
-pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include(fileName));
+const fileName = pm.collectionVariables.get('appName') + '.tablesapp';
+pm.test('the file is named after the application', () => pm.expect(pm.response.headers.get('Content-Disposition') || '').to.include('filename="' + fileName + '"'));
 `,
 	}),
 	step('Preview an application file', 'builder', 'POST', `${API}/archive/preview?format=json`, {

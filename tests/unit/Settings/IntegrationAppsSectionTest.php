@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Settings;
 
+use OCA\Tables\Settings\Admin;
 use OCA\Tables\Settings\IntegrationAppsSection;
 use OCP\App\IAppManager;
 use OCP\IL10N;
@@ -51,5 +52,13 @@ final class IntegrationAppsSectionTest extends TestCase {
 		$this->assertSame('additional', $section->getSection());
 		$this->assertSame('/settings/apps', $params['appsUrl']);
 		$this->assertCount(count(IntegrationAppsSection::INTEGRATION_APPS), $params['missingApps']);
+	}
+
+	public function testComesAfterTheTablesAdminFormInTheSameSection(): void {
+		$admin = (new \ReflectionClass(Admin::class))->newInstanceWithoutConstructor();
+		$section = $this->section([], []);
+
+		$this->assertSame($admin->getSection(), $section->getSection());
+		$this->assertGreaterThan($admin->getPriority(), $section->getPriority());
 	}
 }

@@ -41,6 +41,7 @@ class Version3000Date20270101150000Test extends DatabaseTestCase {
 		$this->assertSame([true, true, true, true, false], $this->flags($none));
 		$this->assertSame([true, true, true, true, false], $this->flags($unset));
 		$this->assertSame([true, false, false, false, false], $this->flags($readOnly));
+		// manage gave no data rights of its own: the node permissions did, and this share keeps exactly those
 		$this->assertSame([true, true, true, true, false], $this->flags($withManageOnly));
 		$this->assertSame([false, false, false, false, false], $this->flags($table));
 	}

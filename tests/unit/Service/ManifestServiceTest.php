@@ -254,6 +254,40 @@ class ManifestServiceTest extends TestCase {
 		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
 	}
 
+	public function testAListPageCarriesItsViewAndItsListSettingsByTechnicalName(): void {
+		$pages = $this->context->getPages();
+		$pages[9] = ['id' => 9, 'page_type' => 'list', 'slug' => 'open_list', 'title' => 'Open projects', 'icon' => null, 'description' => null, 'node_rel_id' => 11, 'content' => [],
+			'listSettings' => ['columns' => [1002, 1000], 'sort' => [['columnId' => 1002, 'mode' => 'DESC']], 'quickFilters' => [1000], 'opensDetail' => false]];
+		$pages[10] = ['id' => 10, 'page_type' => 'list', 'slug' => 'all_projects', 'title' => 'All projects', 'icon' => null, 'description' => null, 'node_rel_id' => 10, 'content' => [], 'listSettings' => null];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[9] = $pages[9] + ['widgets' => []];
+		$this->pagesWithWidgets[10] = $pages[10] + ['widgets' => []];
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+		$exported = array_column($manifest['pages'], null, 'slug');
+
+		$this->assertSame(['table' => 'projects', 'view' => 'open_projects'], $exported['open_list']['source']);
+		$this->assertSame(['columns' => ['budget', 'name'], 'sort' => [['column' => 'budget', 'mode' => 'DESC']], 'quickFilters' => ['name'], 'opensDetail' => false], $exported['open_list']['listSettings']);
+		$this->assertSame(['table' => 'projects'], $exported['all_projects']['source']);
+		$this->assertNull($exported['all_projects']['listSettings']);
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
+	public function testARoadmapPageCarriesItsFeaturesAndRoadmap(): void {
+		$settings = ['features' => [['title' => 'Search', 'description' => 'Find a row']], 'roadmap' => [['title' => 'Export', 'description' => '', 'status' => 'planned']]];
+		$pages = $this->context->getPages();
+		$pages[9] = ['id' => 9, 'page_type' => 'roadmap', 'slug' => 'plans', 'title' => 'Plans', 'icon' => null, 'description' => null, 'content' => [], 'settings' => $settings];
+		$this->context->setPages($pages);
+		$this->pagesWithWidgets[9] = $pages[9] + ['widgets' => []];
+
+		$manifest = json_decode(json_encode($this->service->export(1, self::OWNER), JSON_THROW_ON_ERROR), true);
+		$exported = array_column($manifest['pages'], null, 'slug');
+
+		$this->assertSame($settings, $exported['plans']['settings']);
+		$this->assertArrayNotHasKey('settings', $exported['home']);
+		$this->assertSame([], (new ManifestValidator())->validate($manifest, $this->service->schema()));
+	}
+
 	public function testColumnsAreExportedInTheOrderOfTheTable(): void {
 		$this->columns[100] = array_reverse($this->columns[100]);
 

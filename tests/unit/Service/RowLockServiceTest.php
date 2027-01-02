@@ -24,6 +24,7 @@ use OCA\Tables\Service\RowLockService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -192,9 +193,7 @@ final class RowLockServiceTest extends TestCase {
 		return [['take'], ['extend'], ['release']];
 	}
 
-	/**
-	 * @dataProvider writes
-	 */
+	#[DataProvider('writes')]
 	public function testAReaderMayNotWriteALock(string $write): void {
 		$this->stored = $this->lockOf('reader', '2026-12-19T10:05:00+00:00');
 		$this->mapper->expects($this->never())->method('insert');

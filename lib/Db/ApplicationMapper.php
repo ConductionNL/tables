@@ -164,7 +164,7 @@ class ApplicationMapper extends QBMapper {
 			if (($item['page_type'] ?? null) === Page::TYPE_FORM) {
 				// The steps of a form page by column id, as the page API gives them
 				$formConfig = $item['page_form_config'] ?? null;
-				$carry[$item['page_id']]['form'] = FormConfig::decode($formConfig === null ? null : (string)$formConfig)?->jsonSerialize();
+				$carry[$item['page_id']]['form'] = FormConfig::decode($formConfig === null ? null : (string)$formConfig, (int)$item['page_id'])?->jsonSerialize();
 			}
 			if (($item['page_type'] ?? null) === Page::TYPE_LIST) {
 				// The columns, sort and quick filters of a list page by column id, as the page API gives them

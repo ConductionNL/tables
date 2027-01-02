@@ -127,9 +127,6 @@ class PageFilterService {
 	}
 
 	/**
-	 * @throws NotFoundError
-	 */
-	/**
 	 * Checks that the page belongs to the application and that the user may see it: a page
 	 * limited to groups the user is in none of does not exist for them, unless they manage
 	 * the application.

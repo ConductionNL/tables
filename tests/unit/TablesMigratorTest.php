@@ -199,7 +199,7 @@ class TablesMigratorTest extends TestCase {
 		$menu = [['parent' => null, 'title' => 'Site', 'displayTitle' => 'Site', 'icon' => null, 'description' => null, 'target' => ['url' => 'https://nextcloud.com']]];
 		$this->menuService->method('export')->with($context, 'user1')->willReturn($menu);
 		$settings = ['schema' => ['type' => 'object', 'properties' => ['city' => ['type' => 'string']]], 'values' => ['city' => 'Utrecht']];
-		$this->contextSettingsService->method('export')->with(3)->willReturn($settings);
+		$this->contextSettingsService->method('exportObjects')->with(3)->willReturn($settings);
 
 		$files = [];
 		$exportDestination->method('addFileContents')->willReturnCallback(static function (string $path, string $content) use (&$files): void {
@@ -629,14 +629,19 @@ class TablesMigratorTest extends TestCase {
 	}
 
 	/**
-	 * @return array<string, array{int, string, array<string, bool>}>
+	 * @return array<string, array{int, array<string, bool>, array<string, bool>}>
 	 */
 	public static function importedShareProvider(): array {
 		$none = ['permissionRead' => false, 'permissionCreate' => false, 'permissionUpdate' => false, 'permissionDelete' => false, 'permissionManage' => false];
 		$data = ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true, 'permissionManage' => false];
+		$readOnly = ['permissionRead' => true] + $none;
+		$unset = ['permissionManage' => false];
 		return [
-			'an application share from an export before share rights gets the four data rights' => [1, 'context', $data],
-			'an application share from an export with share rights keeps its flags' => [2, 'context', $none],
+			'an application share from an export before share rights gets the four data rights' => [1, $none, $data],
+			'an application share without data flags from an export before share rights gets the four data rights' => [1, $unset, $data],
+			'a narrowed application share from a version 1 export keeps its flags, as an upgrade in place does' => [1, $readOnly, $readOnly],
+			'a narrowed application share with manage from a version 1 export keeps its data flags without manage' => [1, ['permissionManage' => true] + $readOnly, $readOnly],
+			'an application share from an export with share rights keeps its flags' => [2, $none, $none],
 		];
 	}
 
@@ -644,13 +649,10 @@ class TablesMigratorTest extends TestCase {
 	 * @param array<string, bool> $expected
 	 */
 	#[\PHPUnit\Framework\Attributes\DataProvider('importedShareProvider')]
-	public function testAnImportedApplicationShareGetsTheRightsItHadOnTheExportingInstance(int $version, string $nodeType, array $expected): void {
+	public function testAnImportedApplicationShareGetsTheRightsItHadOnTheExportingInstance(int $version, array $flags, array $expected): void {
 		$user = $this->createMock(IUser::class);
 		$user->method('getUID')->willReturn('user1');
-		$exported = [
-			'nodeType' => $nodeType, 'nodeId' => 7, 'receiver' => 'reader', 'receiverType' => 'user', 'displayMode' => 1,
-			'permissionRead' => false, 'permissionCreate' => false, 'permissionUpdate' => false, 'permissionDelete' => false, 'permissionManage' => false,
-		];
+		$exported = ['nodeType' => 'context', 'nodeId' => 7, 'receiver' => 'reader', 'receiverType' => 'user', 'displayMode' => 1] + $flags;
 		$importSource = $this->createMock(IImportSource::class);
 		$importSource->method('getMigratorVersion')->willReturn($version);
 		$importSource->method('getOriginalUid')->willReturn('user1');

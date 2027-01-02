@@ -18,6 +18,7 @@ use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use ReflectionMethod;
@@ -25,9 +26,8 @@ use ReflectionMethod;
 class FormatControllerTest extends TestCase {
 	/**
 	 * Nextcloud lets only administrators call controller methods without NoAdminRequired.
-	 *
-	 * @dataProvider methodAccess
 	 */
+	#[DataProvider('methodAccess')]
 	public function testOnlyReadingIsOpenToEveryone(string $method, bool $isOpenToEveryone): void {
 		$attributes = (new ReflectionMethod(FormatController::class, $method))->getAttributes(NoAdminRequired::class);
 

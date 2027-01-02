@@ -13,6 +13,7 @@ import {
 	loadTable,
 	loadView,
 } from '../support/commands'
+import { ocsRequest } from '../support/api'
 
 const tableTitle = 'Layout mode test table'
 const defaultViewTitle = 'Layout default table view'
@@ -107,5 +108,45 @@ test.describe('View layout modes', () => {
 		await loadTable(page, tableTitle)
 		await loadView(page, galleryViewTitle)
 		await expectGalleryLayout(page)
+	})
+
+	test('a rich text card loads no image its text names and keeps only safe links', async ({ userPage: { page, user } }) => {
+		const api1 = '/index.php/apps/tables/api/1'
+		const tableId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${api1}/tables`, data: { title: 'Rich cards' } })).json()).id
+		const columnIds: number[] = []
+		for (const title of ['Notes', 'Heading']) {
+			columnIds.push((await (await ocsRequest(page.request, user, { method: 'POST', url: `${api1}/tables/${tableId}/columns`, data: { title, type: 'text', subtype: 'rich', mandatory: false } })).json()).id)
+		}
+		const viewId = (await (await ocsRequest(page.request, user, { method: 'POST', url: `${api1}/tables/${tableId}/views`, data: { title: 'Rich gallery', layout: 'gallery' } })).json()).id
+		await ocsRequest(page.request, user, { method: 'PUT', url: `${api1}/views/${viewId}`, data: { data: { columns: JSON.stringify(columnIds) } } })
+		await ocsRequest(page.request, user, {
+			method: 'POST',
+			url: `${api1}/tables/${tableId}/rows`,
+			data: {
+				data: {
+					[columnIds[0]]: 'Notes ![notes pixel](https://images.example.invalid/notes.png) [script](javascript:alert(1)) [site](https://example.invalid/)',
+					[columnIds[1]]: 'Heading ![heading pixel](https://images.example.invalid/heading.png)',
+				},
+			},
+		})
+
+		const remoteRequests: string[] = []
+		await page.route('https://images.example.invalid/**', route => {
+			remoteRequests.push(route.request().url())
+			return route.abort()
+		})
+
+		await page.goto(`/index.php/apps/tables/#/view/${viewId}`)
+		const card = page.locator('[data-cy="galleryLayoutCard"]').first()
+		await expect(card).toContainText('Heading')
+		await expect(card.locator('[data-cy="galleryMetadataItem"]')).toContainText('Notes')
+
+		await expect(card.locator('img[src*="example.invalid"]')).toHaveCount(0)
+		await expect(card.getByRole('link', { name: 'heading pixel' })).toHaveAttribute('href', 'https://images.example.invalid/heading.png')
+		await expect(card.getByRole('link', { name: 'notes pixel' })).toHaveAttribute('href', 'https://images.example.invalid/notes.png')
+		await expect(card.getByRole('link', { name: 'site' })).toHaveAttribute('href', 'https://example.invalid/')
+		await expect(card.getByRole('link', { name: 'script' })).toHaveCount(0)
+		await expect(card.locator('[href^="javascript:"]')).toHaveCount(0)
+		expect(remoteRequests).toEqual([])
 	})
 })

@@ -108,7 +108,8 @@ final class PageSidebar {
 
 	/**
 	 * The sidebar of an export, pointed at the columns of the import. A column that did not
-	 * come along leaves its tab, as column ids are only unique per instance.
+	 * come along leaves its tab, as column ids are only unique per instance, and a tab none of
+	 * whose columns came along is hidden.
 	 *
 	 * @param mixed $tabs the sidebar as exported
 	 * @param array<int, int> $columnMap imported column ids by exported id
@@ -129,7 +130,7 @@ final class PageSidebar {
 					$columnIds[] = $columnMap[$columnId];
 				}
 			}
-			$imported[] = ['columnIds' => $columnIds] + $tab;
+			$imported[] = self::withColumns($tab, $columnIds);
 		}
 		try {
 			return self::normalize($imported, array_values($columnMap));
@@ -139,13 +140,29 @@ final class PageSidebar {
 	}
 
 	/**
-	 * The sidebar without a deleted column.
+	 * The sidebar without a deleted column. A tab that read only that column is hidden.
 	 *
 	 * @param list<TablesSidebarTab> $tabs
 	 * @return list<TablesSidebarTab>
 	 */
 	public static function withoutColumn(array $tabs, int $columnId): array {
-		return array_map(static fn (array $tab): array => array_merge($tab, ['columnIds' => array_values(array_filter($tab['columnIds'], static fn (int $id): bool => $id !== $columnId))]), $tabs);
+		return array_map(static fn (array $tab): array => self::withColumns($tab, array_values(array_filter($tab['columnIds'], static fn (int $id): bool => $id !== $columnId))), $tabs);
+	}
+
+	/**
+	 * A tab with fewer columns. An empty list means every column, so a tab that loses the
+	 * last column it was limited to is hidden instead.
+	 *
+	 * @param array<array-key, mixed> $tab
+	 * @param list<int> $columnIds
+	 * @return array<array-key, mixed>
+	 */
+	private static function withColumns(array $tab, array $columnIds): array {
+		if ($columnIds === [] && is_array($tab['columnIds'] ?? null) && $tab['columnIds'] !== []) {
+			$tab['visible'] = false;
+		}
+		$tab['columnIds'] = $columnIds;
+		return $tab;
 	}
 
 	/**

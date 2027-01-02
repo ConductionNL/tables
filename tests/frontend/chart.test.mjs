@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { chartRows, linePoints, percentOf, pieSlices, slicePath } from '../../src/modules/grid/widgets/chart.js'
+import { chartRows, isTooLargeAnswer, linePoints, percentOf, pieSlices, slicePath } from '../../src/modules/grid/widgets/chart.js'
 
 const group = (keys, value, labels = keys) => ({ keys, labels, value })
 
@@ -72,5 +72,22 @@ describe('percentOf and linePoints', () => {
 	it('spreads the points over the width with the largest total at the top', () => {
 		assert.deepEqual(linePoints([{ total: 0 }, { total: 5 }, { total: 10 }], 100, 50), [{ x: 0, y: 50 }, { x: 50, y: 25 }, { x: 100, y: 0 }])
 		assert.deepEqual(linePoints([{ total: 4 }], 100, 50), [{ x: 50, y: 0 }])
+	})
+})
+
+describe('isTooLargeAnswer', () => {
+	const answer = (status, message) => ({ response: { status, data: { ocs: { data: { message } } } } })
+
+	it('knows the answers for too many rows or groups', () => {
+		assert.equal(isTooLargeAnswer(answer(400, 'A grouped value returns at most 500 groups.')), true)
+		assert.equal(isTooLargeAnswer(answer(400, 'A grouped sum reads at most 50000 rows; narrow the filter.')), true)
+	})
+
+	it('does not take another refusal for one', () => {
+		assert.equal(isTooLargeAnswer(answer(400, 'The field 12 is not a column of this table or view.')), false)
+		assert.equal(isTooLargeAnswer(answer(400, undefined)), false)
+		assert.equal(isTooLargeAnswer(answer(500, 'A grouped value returns at most 500 groups.')), false)
+		assert.equal(isTooLargeAnswer(new Error('Network Error')), false)
+		assert.equal(isTooLargeAnswer(undefined), false)
 	})
 })

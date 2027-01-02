@@ -93,7 +93,7 @@ class RowServiceRowNotFoundTest extends TestCase {
 			$this->createMock(\OCA\Tables\Service\SearchIndexService::class),
 			$this->rowLockService,
 			$this->createMock(\OCA\Tables\Service\FormatValueValidator::class),
-			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 		);
 	}
 

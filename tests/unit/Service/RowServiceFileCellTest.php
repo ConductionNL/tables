@@ -121,7 +121,7 @@ final class RowServiceFileCellTest extends TestCase {
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
-			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 		);
 	}
 

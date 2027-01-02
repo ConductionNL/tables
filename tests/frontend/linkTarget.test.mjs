@@ -19,6 +19,10 @@ describe('resolveLinkTarget', () => {
 		assert.deepEqual(resolveLinkTarget({ kind: 'url', target: 'https://example.com/a' }, where), { href: 'https://example.com/a' })
 	})
 
+	it('opens the address it checked, without the tabs and line breaks the browser would drop', () => {
+		assert.deepEqual(resolveLinkTarget({ kind: 'url', target: 'https://exam\tple.com/a\nb' }, where), { href: 'https://example.com/ab' })
+	})
+
 	it('gives a stored address that is not a web address no target', () => {
 		for (const target of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', '/relative', '']) {
 			assert.equal(resolveLinkTarget({ kind: 'url', target }, where), null, target)

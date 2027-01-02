@@ -36,6 +36,7 @@ use OCA\Tables\Service\SearchIndexService;
 use OCA\Tables\Service\TagService;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\IL10N;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -126,7 +127,7 @@ final class RowServiceReferenceCellTest extends TestCase {
 			$this->createMock(SearchIndexService::class),
 			$this->createMock(RowLockService::class),
 			$this->createMock(FormatValueValidator::class),
-			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)),
+			new \OCA\Tables\Service\ColumnDefaults($this->createMock(\OCP\IDateTimeZone::class)), new \OCA\Tables\RowAudit\RowWriteTransaction($this->createMock(\OCP\IDBConnection::class), $this->createMock(\OCA\Tables\Listener\RowAuditListener::class)),
 		);
 	}
 
@@ -154,7 +155,7 @@ final class RowServiceReferenceCellTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider unchangedValues */
+	#[DataProvider('unchangedValues')]
 	public function testAnUnchangedItemTheWriterCannotReadIsKept(mixed $contact, mixed $calendarItem): void {
 		$this->contacts->expects($this->never())->method('find');
 		$this->calendarItems->expects($this->never())->method('find');
@@ -179,7 +180,7 @@ final class RowServiceReferenceCellTest extends TestCase {
 		];
 	}
 
-	/** @dataProvider newValues */
+	#[DataProvider('newValues')]
 	public function testANewItemTheWriterCannotReadIsRefused(int $columnId, mixed $value): void {
 		$this->row2Mapper->expects($this->never())->method('update');
 

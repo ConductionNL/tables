@@ -609,9 +609,7 @@ class RowObjectInputConverterTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider invalidTargetListProvider
-	 */
+	#[DataProvider('invalidTargetListProvider')]
 	public function testAnInvalidListOfTargetsIsReported(mixed $value, string $error): void {
 		$result = $this->convert(['parents' => $value], $this->multiRelation());
 

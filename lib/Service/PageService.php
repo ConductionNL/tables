@@ -257,7 +257,7 @@ class PageService {
 		$page = new Page();
 		$page->setContextId($contextId);
 		$page->setPageType($pageType);
-		$page->setTitle($this->validateTitle($title, Page::TYPE_GRID));
+		$page->setTitle($this->validateTitle($title, $pageType));
 		$page->setIcon(IconHelper::optional($icon, 'a page'));
 		$page->setDescription(TextHelper::description($description, 'a page'));
 		if ($slug !== null) {
@@ -434,10 +434,13 @@ class PageService {
 	}
 
 	/**
+	 * Refuses a form that lists a column of another table, or leaves out a mandatory column
+	 * of its table, naming the mandatory columns: no one could submit it.
+	 *
 	 * @throws BadRequestError
 	 * @throws Exception
 	 */
-	private function assertColumnsOfTable(FormConfig $form, int $tableId): void {
+	public function assertColumnsOfTable(FormConfig $form, int $tableId): void {
 		$columns = $this->columnMapper->findAllByTable($tableId);
 		$tableColumnIds = array_map(static fn (Column $column): int => $column->getId(), $columns);
 		$foreign = array_diff($form->getColumnIds(), $tableColumnIds);

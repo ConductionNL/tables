@@ -6,8 +6,11 @@
 import { createApp } from 'vue'
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import AdminSettings from './modules/admin/AdminSettings.vue'
+import AdminTemplates from './modules/admin/AdminTemplates.vue'
 
-const app = createApp(AdminSettings)
-app.config.globalProperties.t = t
-app.config.globalProperties.n = n
-app.mount('#tables-admin-settings')
+for (const [component, selector] of [[AdminSettings, '#tables-admin-settings'], [AdminTemplates, '#tables-admin-templates']]) {
+	const app = createApp(component)
+	app.config.globalProperties.t = t
+	app.config.globalProperties.n = n
+	app.mount(selector)
+}

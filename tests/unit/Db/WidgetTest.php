@@ -41,9 +41,7 @@ class WidgetTest extends TestCase {
 		];
 	}
 
-	/**
-	 * @dataProvider storedStyles
-	 */
+	#[DataProvider('storedStyles')]
 	public function testTheStyleAnswersOnlyValidThemeColours(?string $stored, ?array $expected): void {
 		$widget = new Widget();
 		$widget->setStyle($stored);

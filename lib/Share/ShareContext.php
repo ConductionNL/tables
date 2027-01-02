@@ -18,6 +18,13 @@ class ShareContext {
 		$this->share = $share;
 	}
 
+	/**
+	 * The share the middleware loaded for the token of the request, null before it ran.
+	 */
+	public function getShare(): ?Share {
+		return $this->share;
+	}
+
 	public function getRemoteUserId(): ?string {
 		if ($this->share?->getReceiverType() !== ShareReceiverType::REMOTE) {
 			return null;
