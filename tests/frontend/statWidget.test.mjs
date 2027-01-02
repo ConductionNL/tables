@@ -75,8 +75,9 @@ describe('loadLatest', () => {
 
 	it('settles a failed newest load as failed', async () => {
 		const outcomes = []
-		await loadLatest(() => true, () => [Promise.reject(new Error('gone'))], outcome => outcomes.push(outcome))
-		assert.deepEqual(outcomes, [{ failed: true }])
+		const error = new Error('gone')
+		await loadLatest(() => true, () => [Promise.reject(error)], outcome => outcomes.push(outcome))
+		assert.deepEqual(outcomes, [{ failed: true, error }])
 	})
 
 	it('ignores an older load that fails after a newer one succeeded', async () => {

@@ -59,4 +59,33 @@ class ConvertWidgetFiltersToGroupsTest extends TestCase {
 		$this->assertSame([[['columnId' => 11, 'operator' => 'is-equal', 'value' => 'open']]], $flat->getSettingsArray()['filter']);
 		$this->assertSame('count', $flat->getSettingsArray()['aggregate']);
 	}
+
+	public function testAWidgetWithoutASourceOrWithAListValueIsLeftAsItIsWithAWarning(): void {
+		$tags = new Column();
+		$tags->setId(12);
+		$tags->setTechnicalName('tags');
+		$tags->setType(Column::TYPE_SELECTION);
+		$tags->setSubtype('multi');
+		$noSource = self::widget(4, ['filter' => [['field' => 'status', 'operator' => 'is-equal', 'value' => 'open']]], null);
+		$listValue = self::widget(5, ['filter' => [['field' => 'tags', 'operator' => 'contains-item', 'value' => ['a', 'b']]]], 6);
+		$widgetMapper = $this->createMock(WidgetMapper::class);
+		$widgetMapper->method('findByTypes')->willReturn([$noSource, $listValue]);
+		$widgetMapper->expects($this->never())->method('update');
+		$converter = $this->createMock(WidgetFilterConverter::class);
+		$converter->method('columnsOf')->with(6)->willReturn([$tags]);
+		$appConfig = $this->createMock(IAppConfig::class);
+		$appConfig->method('getValueBool')->willReturn(false);
+		$warnings = [];
+		$output = $this->createMock(IOutput::class);
+		$output->method('warning')->willReturnCallback(static function (string $message) use (&$warnings): void {
+			$warnings[] = $message;
+		});
+
+		(new ConvertWidgetFiltersToGroups($widgetMapper, $converter, $appConfig))->run($output);
+
+		$this->assertCount(2, $warnings);
+		$this->assertStringContainsString('Widget 4 has a filter but no table or view', $warnings[0]);
+		$this->assertStringContainsString('Widget 5', $warnings[1]);
+		$this->assertSame(['a', 'b'], $listValue->getSettingsArray()['filter'][0]['value']);
+	}
 }

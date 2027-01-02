@@ -22,6 +22,7 @@ use OCA\Tables\Errors\NotFoundError;
 use OCA\Tables\Errors\PermissionError;
 use OCA\Tables\Service\PermissionsService;
 use OCA\Tables\Service\WidgetSourceService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -29,6 +30,7 @@ class WidgetSourceServiceTest extends TestCase {
 	private PermissionsService&MockObject $permissions;
 	private ColumnMapper&MockObject $columnMapper;
 	private WidgetSourceService $service;
+	private bool $viewGone = false;
 
 	protected function setUp(): void {
 		$context = new Application();
@@ -52,7 +54,7 @@ class WidgetSourceServiceTest extends TestCase {
 		$view->setTableId(10);
 		$view->setColumns(json_encode([12]));
 		$viewMapper = $this->createMock(ViewMapper::class);
-		$viewMapper->method('find')->with(20)->willReturn($view);
+		$viewMapper->method('find')->with(20)->willReturnCallback(fn (): View => $this->viewGone ? throw new DoesNotExistException('gone') : $view);
 		$this->columnMapper = $this->createMock(ColumnMapper::class);
 		$this->columnMapper->method('findAllByTable')->with(10)->willReturn([self::column(11, 'Name'), self::column(12, 'Budget')]);
 		$this->service = new WidgetSourceService($contextMapper, $tableMapper, $viewMapper, $this->columnMapper, $this->permissions);
@@ -72,6 +74,12 @@ class WidgetSourceServiceTest extends TestCase {
 			['nodeRelId' => 1, 'type' => 'table', 'id' => 10, 'title' => 'Projects'],
 			['nodeRelId' => 2, 'type' => 'view', 'id' => 20, 'title' => 'Open projects'],
 		], $this->service->listSources(7, 'alice'));
+	}
+
+	public function testADeletedViewTheApplicationStillListsIsLeftOut(): void {
+		$this->viewGone = true;
+
+		$this->assertSame([['nodeRelId' => 1, 'type' => 'table', 'id' => 10, 'title' => 'Projects']], $this->service->listSources(7, 'alice'));
 	}
 
 	public function testATableSourceListsAllItsColumns(): void {

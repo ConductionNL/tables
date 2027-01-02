@@ -14,10 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const API = '{{baseUrl}}/ocs/v2.php/apps/tables/api/2'
 const APP = '{{baseUrl}}/index.php/apps/tables'
 
-// Shared by every test script: reading the OCS answer, setting variables, and
-// `known`, which asserts the correct behaviour of a step that a defect story still
-// breaks. While the story is open the test shows as skipped with the story number;
-// once the fix lands it passes as an ordinary test.
+// Shared by every test script: reading the OCS answer and setting variables.
 const HELPERS = `
 const json = (() => { try { return pm.response.json() } catch (e) { return undefined } })();
 const res = json && json.ocs ? json.ocs.data : json;
@@ -28,15 +25,6 @@ const status = (code) => pm.test('answers ' + code, () => pm.response.to.have.st
 const refused = (codes) => pm.test('is refused with ' + codes.join(' or '), () => pm.expect(codes).to.include(pm.response.code));
 const message = () => (res && res.message) || (json && json.ocs && json.ocs.meta && json.ocs.meta.message) || '';
 const hasMessage = () => pm.test('the refusal carries a message', () => pm.expect(message(), JSON.stringify(json)).to.be.a('string').and.not.empty);
-function known(story, name, fn) {
-	let error = null;
-	try { fn() } catch (e) { error = e }
-	if (error === null) {
-		pm.test(name, fn);
-	} else {
-		pm.test.skip('expected failure ' + story + ': ' + name + ' (' + String(error.message).slice(0, 160) + ')', fn);
-	}
-}
 `
 
 const PRE_HELPERS = `
@@ -399,7 +387,7 @@ pm.test('a stat on a column its source does not have answers 400', () => pm.expe
 	}),
 ]))
 
-journeys.push(folder('4 Builder shares the application', 'The builder shares the application read only with the reader and with the group of the user, and gives that group write rights on the main table. Application shares set rights per table for every receiver at once (finding F22 of the use case test), so the per-person difference goes through a table share.', [
+journeys.push(folder('4 Builder shares the application', 'The builder shares the application read only with the reader and with the group of the user, and gives that group write rights on the main table. An application share sets the same rights on every table for every receiver, so the difference per person goes through a table share.', [
 	whoami('builder'),
 	step('Share the application with the reader', 'builder', 'POST', `${APP}/share`, {
 		body: { nodeType: 'context', nodeId: '{{appId}}', receiver: '{{readerUser}}', receiverType: 'user', permissionRead: true, displayMode: 1 },
@@ -793,6 +781,20 @@ refused([403, 404]);
 	step('The application file is refused', 'outsider', 'GET', `${API}/applications/{{appId}}/archive`, {
 		test: `
 refused([403, 404]);
+`,
+	}),
+	step('The page filter of a page is not found', 'outsider', 'GET', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		test: `
+status(404);
+`,
+	}),
+	step('Keeping a page filter is not found', 'outsider', 'PUT', `${API}/applications/{{appId}}/pages/{{startPageId}}/filter?format=json`, {
+		pre: `
+send({ filters: [] });
+`,
+		body: 'payload',
+		test: `
+status(404);
 `,
 	}),
 ]))

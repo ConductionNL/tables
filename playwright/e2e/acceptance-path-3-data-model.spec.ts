@@ -7,9 +7,9 @@ import { type APIRequestContext } from '@playwright/test'
 import { test, expect } from '../support/fixtures'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 
-// Acceptance path 3: a data model with relations both ways, a file column and a validated
-// format travels out of one application and into a fresh one through the manifest, and
-// comes back the same. Each test imports its own model under its own application name.
+// Acceptance path 3: a data model with relations both ways, a file column, rows named by
+// uuid and a validated format travels out of one application and into a fresh one through
+// the manifest, and comes back the same. Each test imports its own model under its own application name.
 
 const API = '/ocs/v2.php/apps/tables/api/2'
 
@@ -120,6 +120,33 @@ test.describe('Acceptance path 3: a data model exported and imported', () => {
 		const copiedVendorColumns = await data(page.request, user, 'GET', `/columns/table/${copy.tables.vendors}`)
 		const preferred = copiedVendorColumns.find((c: { title: string }) => c.title === 'Preferred product')
 		expect(preferred.customSettings.targetId).toBe(copy.tables.goods)
+	})
+
+	test('Rows travel by their uuids and their relations follow them into a copy', async ({ userPage: { page, user } }) => {
+		// Fresh uuids per run, so the first import keeps them
+		const chair = crypto.randomUUID()
+		const acme = crypto.randomUUID()
+		const manifest = {
+			...model('path3 uuids'),
+			rows: {
+				goods: [{ uuid: chair, cells: { name: 'Chair', supplier: acme } }],
+				vendors: [{ uuid: acme, cells: { company: 'Acme', preferred: chair } }],
+			},
+		}
+		const first = await importNew(page.request, user, manifest)
+		const exported = await data(page.request, user, 'GET', `/applications/${first.context}/manifest?rows[]=goods&rows[]=vendors`)
+		expect(exported.rows).toEqual(manifest.rows)
+
+		// A copy in another application gets rows of its own, and its relations point at them
+		exported.application.name = 'path3 uuids copy'
+		const copy = await importNew(page.request, user, exported)
+		const again = await data(page.request, user, 'GET', `/applications/${copy.context}/manifest?rows[]=goods&rows[]=vendors`)
+		const [product] = again.rows.goods
+		const [vendor] = again.rows.vendors
+		expect([product.uuid, vendor.uuid]).not.toContain(chair)
+		expect([product.uuid, vendor.uuid]).not.toContain(acme)
+		expect(product.cells).toEqual({ name: 'Chair', supplier: vendor.uuid })
+		expect(vendor.cells).toEqual({ company: 'Acme', preferred: product.uuid })
 	})
 
 	test('Importing the same manifest again changes nothing and adds no table', async ({ userPage: { page, user } }) => {
