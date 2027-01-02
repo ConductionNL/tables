@@ -91,7 +91,8 @@
 			</template>
 		</NcEmptyContent>
 
-		<GridLevel />
+		<!-- shown once the preferences are read: the own-view canvas differs, and a new canvas makes every widget read again -->
+		<GridLevel v-if="preferencesRead" />
 
 		<AddWidget :show-modal="addWidgetOpen"
 			:editing-widget="widgetBeingConfigured"
@@ -260,6 +261,8 @@ export default {
 			preferences: {},
 			// Whether the preferences were read; until then nothing saves them, as a save replaces them all
 			preferencesLoaded: false,
+			// Whether the read of the preferences finished, whatever its outcome
+			preferencesRead: false,
 		}
 	},
 	computed: {
@@ -418,6 +421,8 @@ export default {
 				console.error('Could not read the preferences of the application', e)
 				this.preferences = {}
 				this.preferencesLoaded = false
+			} finally {
+				this.preferencesRead = true
 			}
 		},
 		/**
