@@ -18,13 +18,15 @@ use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\ViewMapper;
 use OCA\Tables\Helper\CircleHelper;
 use OCA\Tables\Helper\UserHelper;
+use OCP\DB\Exception;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
 /**
  * Rights on a node reached through an application (context) are the node's
- * permissions limited by the rights on the shares that reach the user.
+ * permissions limited by the rights on the shares that reach the user. Only
+ * the owner of the application manages its nodes.
  */
 class PermissionsServiceContextShareTest extends TestCase {
 	private const NODE_ALL_BUT_MANAGE = Application::PERMISSION_READ | Application::PERMISSION_CREATE
@@ -124,10 +126,58 @@ class PermissionsServiceContextShareTest extends TestCase {
 		self::assertSame(Application::PERMISSION_ALL, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
 	}
 
-	public function testTheManageFlagOfAShareNeverNarrowsTheManageRightOfANode(): void {
+	public function testAReadOnlyRecipientOfANodeWithManageOnlyReads(): void {
 		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
-		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([$this->share(true, false, false, false, false)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([$this->share(true, false, false, false)]);
 
-		self::assertSame(Application::PERMISSION_READ | Application::PERMISSION_MANAGE, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+		self::assertSame(Application::PERMISSION_READ, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+	}
+
+	public function testARecipientWithEveryDataRightDoesNotManageANodeWithManage(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([$this->share(true, true, true, true)]);
+
+		self::assertSame(self::NODE_ALL_BUT_MANAGE, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+	}
+
+	public function testAStoredManageFlagOnAnApplicationShareGivesNoRight(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->contextMapper->method('findById')->willReturn($this->context(Application::PERMISSION_ALL));
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([$this->share(true, false, false, false, true)]);
+		$service = $this->service();
+
+		self::assertFalse($service->canManageContextById(7, 'alice'));
+
+		self::assertSame(Application::PERMISSION_READ, $service->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+		$onTheApplication = $service->getSharedPermissionsIfSharedWithMe(7, 'context', 'alice');
+		self::assertTrue($onTheApplication->read);
+		self::assertFalse($onTheApplication->create);
+		self::assertFalse($onTheApplication->update);
+		self::assertFalse($onTheApplication->delete);
+		self::assertFalse($onTheApplication->manage);
+	}
+
+	public function testTheUnionOfSeveralRecipientsNeverGivesManage(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([
+			$this->share(true, false, false, false, true),
+			$this->share(true, false, false, true),
+		]);
+
+		self::assertSame(Application::PERMISSION_READ | Application::PERMISSION_DELETE, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+	}
+
+	public function testAUserTheApplicationReachesWithoutAShareGetsNoRights(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willReturn([]);
+
+		self::assertSame(0, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
+	}
+
+	public function testAShareThatCannotBeReadGivesNoRights(): void {
+		$this->contextMapper->method('findAllContainingNode')->willReturn([$this->context(Application::PERMISSION_ALL)]);
+		$this->shareMapper->method('findAllSharesForNodeTo')->willThrowException(new Exception('the database is gone'));
+
+		self::assertSame(0, $this->service()->getPermissionIfAvailableThroughContext(3, 'table', 'alice'));
 	}
 }

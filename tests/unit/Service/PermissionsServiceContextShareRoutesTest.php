@@ -165,9 +165,16 @@ class PermissionsServiceContextShareRoutesTest extends TestCase {
 	}
 
 	#[DataProvider('routeChecks')]
-	public function testARecipientOfANodeThatItsBuilderLetsManageKeepsThatRight(string $right, string $check): void {
+	public function testAReaderOfANodeWithManageIsRefusedEveryRouteExceptReading(string $right, string $check): void {
+		$service = $this->service(true, false, false, false, Application::PERMISSION_ALL);
+
+		self::assertSame($right === 'read', $this->check($service, $check));
+	}
+
+	#[DataProvider('routeChecks')]
+	public function testARecipientWithEveryDataRightOnANodeWithManageDoesNotManageIt(string $right, string $check): void {
 		$service = $this->service(true, true, true, true, Application::PERMISSION_ALL);
 
-		self::assertTrue($this->check($service, $check));
+		self::assertSame($right !== 'manage', $this->check($service, $check));
 	}
 }
