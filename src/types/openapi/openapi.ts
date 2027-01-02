@@ -142,7 +142,8 @@ export type paths = {
         readonly get: operations["api1-get-share"];
         /**
          * Update a share permission
-         * @description This endpoint allows CORS requests
+         * @description On a context share the four data permissions can be changed, and giving manage is refused with 403.
+         *     This endpoint allows CORS requests
          */
         readonly put: operations["api1-update-share-permissions"];
         readonly post?: never;
@@ -211,7 +212,7 @@ export type paths = {
         readonly put?: never;
         /**
          * Create a new share
-         * @description A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.
+         * @description A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.
          *     This endpoint allows CORS requests
          */
         readonly post: operations["api1-create-share"];

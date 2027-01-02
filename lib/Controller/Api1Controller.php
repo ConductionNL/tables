@@ -562,7 +562,7 @@ class Api1Controller extends ApiController {
 	/**
 	 * Create a new share
 	 *
-	 * A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.
+	 * A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.
 	 *
 	 * @param int $nodeId Node ID
 	 * @param 'table'|'view'|'context' $nodeType Node type
@@ -662,6 +662,8 @@ class Api1Controller extends ApiController {
 
 	/**
 	 * Update a share permission
+	 *
+	 * On a context share the four data permissions can be changed, and giving manage is refused with 403.
 	 *
 	 * @param int $shareId Share ID
 	 * @param 'read'|'create'|'update'|'delete'|'manage' $permissionType Permission type that should be changed

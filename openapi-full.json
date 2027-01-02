@@ -4921,7 +4921,7 @@
             "put": {
                 "operationId": "api1-update-share-permissions",
                 "summary": "Update a share permission",
-                "description": "This endpoint allows CORS requests",
+                "description": "On a context share the four data permissions can be changed, and giving manage is refused with 403.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],
@@ -5453,7 +5453,7 @@
             "post": {
                 "operationId": "api1-create-share",
                 "summary": "Create a new share",
-                "description": "A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete.\nThis endpoint allows CORS requests",
+                "description": "A flag that is left out or sent as null counts as not sent. A flag that is not sent is false, except on a context share sent without any of the four data flags: it gives read, create, update and delete. The manage flag is refused with 403 on a context share.\nThis endpoint allows CORS requests",
                 "tags": [
                     "api1"
                 ],

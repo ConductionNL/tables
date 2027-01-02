@@ -589,11 +589,14 @@ class TablesMigrator implements IMigrator, ISizeEstimationMigrator {
 	 */
 	private function importShares(IImportSource $importSource, array $tableIdMap, array $contextIdMap, string $userId): void {
 		$shares = json_decode($importSource->getFileContents(self::FILE_SHARES), true, self::JSON_DEPTH, self::JSON_OPTIONS);
-		// Before share rights an application share gave the four data rights whatever its flags said
-		$sharesGiveDataRights = ($importSource->getMigratorVersion($this->getId()) ?? 1) < self::VERSION_APPLICATION_SHARE_RIGHTS;
+		// Before share rights an application share carried no data flags and gave the four data
+		// rights. Such a share gets them, as the upgrade in place gives them; a share of an older
+		// export that carries a data flag keeps its flags, as the upgrade in place keeps them.
+		$fromBeforeShareRights = ($importSource->getMigratorVersion($this->getId()) ?? 1) < self::VERSION_APPLICATION_SHARE_RIGHTS;
 		foreach ($shares as $share) {
-			if ($sharesGiveDataRights && $share['nodeType'] === 'context') {
-				$share = array_merge($share, ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true, 'permissionManage' => false]);
+			if ($fromBeforeShareRights && $share['nodeType'] === 'context') {
+				$hasDataFlag = ($share['permissionRead'] ?? false) || ($share['permissionCreate'] ?? false) || ($share['permissionUpdate'] ?? false) || ($share['permissionDelete'] ?? false);
+				$share = array_merge($share, $hasDataFlag ? [] : ['permissionRead' => true, 'permissionCreate' => true, 'permissionUpdate' => true, 'permissionDelete' => true], ['permissionManage' => false]);
 			}
 			if ($share['nodeType'] === 'table' && isset($tableIdMap[$share['nodeId']])) {
 				$this->shareService->importShare($tableIdMap[$share['nodeId']], $share, $userId);
