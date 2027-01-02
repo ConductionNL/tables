@@ -14,6 +14,8 @@ use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\WidgetMapper;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\NotFoundError;
+use OCA\Tables\Helper\GroupVisibility;
+use OCA\Tables\Helper\UserHelper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Config\IUserConfig;
 
@@ -30,6 +32,8 @@ class PageFilterService {
 		private readonly IUserConfig $userConfig,
 		private readonly WidgetMapper $widgetMapper,
 		private readonly WidgetColumnGuard $columnGuard,
+		private readonly PermissionsService $permissions,
+		private readonly UserHelper $userHelper,
 	) {
 	}
 
@@ -42,7 +46,7 @@ class PageFilterService {
 	 * @throws NotFoundError
 	 */
 	public function get(int $contextId, int $pageId, string $userId): array {
-		$this->assertPageOfApplication($contextId, $pageId);
+		$this->assertPageVisible($contextId, $pageId, $userId);
 		$stored = json_decode($this->userConfig->getValueString($userId, Application::APP_ID, self::key($pageId), '[]', true), true);
 		try {
 			$filters = $this->gridWidgetTypes->sanitizeFilters('page filter', is_array($stored) ? $stored : []);
@@ -69,7 +73,7 @@ class PageFilterService {
 	 * @throws NotFoundError
 	 */
 	public function set(int $contextId, int $pageId, string $userId, mixed $filters): array {
-		$this->assertPageOfApplication($contextId, $pageId);
+		$this->assertPageVisible($contextId, $pageId, $userId);
 		$sanitized = $this->gridWidgetTypes->sanitizeFilters('page filter', $filters);
 		$this->assertFieldsOfFollowedSources($pageId, $sanitized);
 		if ($sanitized === []) {
@@ -125,7 +129,14 @@ class PageFilterService {
 	/**
 	 * @throws NotFoundError
 	 */
-	private function assertPageOfApplication(int $contextId, int $pageId): void {
+	/**
+	 * Checks that the page belongs to the application and that the user may see it: a page
+	 * limited to groups the user is in none of does not exist for them, unless they manage
+	 * the application.
+	 *
+	 * @throws NotFoundError
+	 */
+	private function assertPageVisible(int $contextId, int $pageId, string $userId): void {
 		try {
 			$page = $this->pageMapper->findById($pageId);
 		} catch (DoesNotExistException) {
@@ -133,6 +144,12 @@ class PageFilterService {
 		}
 		if ($page->getContextId() !== $contextId) {
 			throw new NotFoundError('Page ' . $pageId . ' does not belong to application ' . $contextId);
+		}
+		if ($page->getGroupsList() === null || $this->permissions->canManageContextById($contextId, $userId)) {
+			return;
+		}
+		if (!GroupVisibility::allows($page->getGroupsList(), $this->userHelper->getGroupIdsForUser($userId) ?? [])) {
+			throw new NotFoundError('Page ' . $pageId . ' does not exist');
 		}
 	}
 }
