@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\Tables\Tests\Unit\Service;
 
-use OCA\Tables\Activity\ActivityManager;
 use OCA\Tables\Db\Column;
 use OCA\Tables\Db\ColumnMapper;
 use OCA\Tables\Db\RowCellRelationMapper;
@@ -17,27 +16,20 @@ use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Dto\Column as ColumnDto;
 use OCA\Tables\Errors\BadRequestError;
-use OCA\Tables\Helper\UserHelper;
-use OCA\Tables\Notification\NotificationHelper;
 use OCA\Tables\Service\ColumnService;
-use OCA\Tables\Service\FailingValuesCounter;
-use OCA\Tables\Service\FormatService;
-use OCA\Tables\Service\FormatValueValidator;
 use OCA\Tables\Service\PermissionsService;
-use OCA\Tables\Service\RowService;
-use OCA\Tables\Service\Support\AuditLogServiceInterface;
-use OCA\Tables\Service\ViewService;
 use OCA\Tables\Validation\ColumnDtoValidator;
 use OCP\IL10N;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
-use Psr\Log\LoggerInterface;
 
 /**
  * A relation holds one target, or a list of targets with relationMultipleItems. It can
  * switch to a list at any time, and back to one target only while no row holds more.
  */
 class ColumnServiceMultiRelationTest extends TestCase {
+	use BuildsColumnService;
+
 	private const TABLE_ID = 7;
 	private const TARGET = [Column::RELATION_TYPE => Column::RELATION_TYPE_TABLE, Column::RELATION_TARGET_ID => 40, Column::RELATION_LABEL_COLUMN => 41];
 
@@ -65,29 +57,14 @@ class ColumnServiceMultiRelationTest extends TestCase {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 
-		$this->service = new ColumnService(
-			$permissionsService,
-			$this->createMock(LoggerInterface::class),
-			'alice',
-			$this->columnMapper,
-			$tableMapper,
-			$this->createMock(ViewService::class),
-			$this->createMock(RowService::class),
-			$this->createMock(ActivityManager::class),
-			$this->createMock(NotificationHelper::class),
-			$l10n,
-			$this->createMock(UserHelper::class),
-			new ColumnDtoValidator(),
-			$this->createMock(AuditLogServiceInterface::class),
-			$this->createMock(\OCP\BackgroundJob\IJobList::class),
-			$this->createMock(\OCA\Tables\Db\PageMapper::class),
-			$this->createMock(\OCP\IDBConnection::class),
-			$this->createMock(FormatService::class),
-			$this->createMock(FormatValueValidator::class),
-			$this->rowCellRelationMapper,
-			$this->createMock(FailingValuesCounter::class),
-			$this->createMock(\OCA\Tables\Service\PageListService::class),
-		);
+		$this->service = $this->buildColumnService([
+			'permissionsService' => $permissionsService,
+			'mapper' => $this->columnMapper,
+			'tableMapper' => $tableMapper,
+			'l' => $l10n,
+			'columnDtoValidator' => new ColumnDtoValidator(),
+			'rowCellRelationMapper' => $this->rowCellRelationMapper,
+		]);
 	}
 
 	public function testARelationIsCreatedWithSeveralTargets(): void {

@@ -24,6 +24,7 @@ require_once __DIR__ . '/Database/DbErrorStub.php';
 require_once __DIR__ . '/Database/PreRenameApplicationTables.php';
 
 require_once __DIR__ . '/Db/Row2MapperTestDependencies.php';
+require_once __DIR__ . '/Service/BuildsColumnService.php';
 
 if (!interface_exists(\OCP\Share\ShareReview\IShareReviewSource::class)) {
 	require_once __DIR__ . '/ShareReview/Stubs.php';
