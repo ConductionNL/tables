@@ -24,7 +24,7 @@
 					<SearchForm :columns="columns" :search-string="getSearchString"
 						@set-search-string="str => $emit('set-search-string', str)" />
 				</div>
-				<PaginationBlock :rows="rows" :element-id="elementId" :is-view="isView" />
+				<PaginationBlock v-if="config.showPagination !== false" :rows="rows" :element-id="elementId" :is-view="isView" />
 			</div>
 
 			<NcActions v-if="showLayoutToggle"

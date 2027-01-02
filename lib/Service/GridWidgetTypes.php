@@ -101,7 +101,14 @@ class GridWidgetTypes {
 				'defaultWidth' => self::GRID_COLUMNS,
 				'defaultHeight' => self::DATA_HEIGHT,
 				'hasSource' => true,
-				'settings' => [],
+				'settings' => [
+					'pageSize' => ['type' => 'enum', 'title' => $this->l10n->t('Rows per page'), 'default' => '50', 'options' => [
+						['value' => '10', 'label' => '10'],
+						['value' => '25', 'label' => '25'],
+						['value' => '50', 'label' => '50'],
+						['value' => '100', 'label' => '100'],
+					]],
+				],
 			],
 			self::TYPE_TABLES => [
 				'type' => self::TYPE_TABLES,

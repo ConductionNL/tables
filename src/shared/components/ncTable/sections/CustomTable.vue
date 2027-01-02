@@ -266,9 +266,15 @@ export default {
 			return this.currentLayout === LAYOUT_GALLERY
 		},
 		currentPageRows() {
+			if (this.config.showPagination === false) {
+				return this.rows
+			}
 			return this.rows.slice((this.pageNumber - 1) * this.rowsPerPage, ((this.pageNumber - 1) * this.rowsPerPage) + this.rowsPerPage)
 		},
 		totalPages() {
+			if (this.config.showPagination === false) {
+				return 1
+			}
 			return Math.ceil(this.rows.length / this.rowsPerPage)
 		},
 	},
