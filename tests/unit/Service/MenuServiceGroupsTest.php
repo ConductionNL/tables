@@ -38,6 +38,7 @@ class MenuServiceGroupsTest extends TestCase {
 	private UserHelper&MockObject $userHelper;
 	private MenuService $service;
 	private bool $manager = false;
+	private \OCA\Tables\Db\PageMapper&MockObject $pageMapper;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -48,11 +49,12 @@ class MenuServiceGroupsTest extends TestCase {
 		$contextMapper->method('lock')->willReturn(true);
 		$contextMapper->method('findById')->willReturn($context);
 		$this->menuItemMapper = $this->createMock(MenuItemMapper::class);
+		$this->pageMapper = $this->createMock(\OCA\Tables\Db\PageMapper::class);
 		$this->permissions = $this->createMock(PermissionsService::class);
 		$this->permissions->method('canManageContext')->willReturnCallback(fn (): bool => $this->manager);
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->userHelper = $this->createMock(UserHelper::class);
-		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper);
+		$this->service = new MenuService($contextMapper, $this->createMock(ApplicationNodeRelationMapper::class), $this->menuItemMapper, $this->permissions, $this->createMock(TableMapper::class), $this->createMock(ViewMapper::class), $this->createMock(IDBConnection::class), $this->createMock(IL10N::class), $this->groupManager, $this->userHelper, $this->pageMapper);
 	}
 
 	public function testAReaderSeesItemsWithoutGroupsAndItemsOfTheirOwnGroups(): void {
@@ -86,7 +88,7 @@ class MenuServiceGroupsTest extends TestCase {
 		$open->setPageId(40);
 		$hidden = $this->item(2, null, null, null);
 		$hidden->setPageId(41);
-		$this->menuItemMapper->method('findPageGroups')->with(7)->willReturn([40 => '["intake"]', 41 => '["managers"]']);
+		$this->pageMapper->method('findGroupsByContextId')->with(7)->willReturn([40 => '["intake"]', 41 => '["managers"]']);
 
 		// the page targets need the pages of a real application to show; the group filter is checked on its own
 		$filter = new \ReflectionMethod(MenuService::class, 'itemsForGroupsOf');

@@ -16,6 +16,7 @@ use OCA\Tables\Db\ApplicationNodeRelationMapper;
 use OCA\Tables\Db\MenuItem;
 use OCA\Tables\Db\MenuItemMapper;
 use OCA\Tables\Db\Page;
+use OCA\Tables\Db\PageMapper;
 use OCA\Tables\Db\Table;
 use OCA\Tables\Db\TableMapper;
 use OCA\Tables\Db\View;
@@ -70,6 +71,7 @@ class MenuService {
 		private readonly IL10N $l10n,
 		private readonly IGroupManager $groupManager,
 		private readonly UserHelper $userHelper,
+		private readonly PageMapper $pageMapper,
 	) {
 	}
 
@@ -873,7 +875,7 @@ class MenuService {
 	private function itemsForGroupsOf(array $items, string $userId): array {
 		$userGroupIds = $this->userHelper->getGroupIdsForUser($userId) ?? [];
 		$contextId = $items === [] ? null : $items[0]->getContextId();
-		$pageGroups = $contextId === null ? [] : $this->menuItemMapper->findPageGroups($contextId);
+		$pageGroups = $contextId === null ? [] : $this->pageMapper->findGroupsByContextId($contextId);
 		$hidden = [];
 		foreach ($items as $item) {
 			$pageId = $item->getPageId();
