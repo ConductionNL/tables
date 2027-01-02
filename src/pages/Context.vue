@@ -352,6 +352,7 @@ export default {
 				rowId: target.rowId,
 				title: this.detailRowTitle,
 				columns: this.getColumns(false, target.tableId),
+				context: this.activeContext,
 			})
 		},
 		async loadDetailRow() {

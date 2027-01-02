@@ -131,6 +131,15 @@ namespace OCA\Tables;
  * 	changes: list<TablesRowAuditChange>,
  * }
  *
+ * @psalm-type TablesRowRelationGroup = array{
+ *   columnId: int,
+ *   columnTitle: string,
+ *   tableId: int,
+ *   tableTitle: string,
+ *   total: int,
+ *   rows: list<array{tableId: int, rowId: int, title: string}>,
+ * }
+ *
  * @psalm-type TablesRowAuditPage = array{
  * 	results: list<TablesRowAuditEntry>,
  * 	total: int,

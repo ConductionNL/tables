@@ -116,6 +116,22 @@ class ColumnMapper extends QBMapper {
 	}
 
 	/**
+	 * Every column of one type, in all tables.
+	 *
+	 * @return list<Column>
+	 * @throws Exception
+	 */
+	public function findAllByType(string $type): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->table)
+			->where($qb->expr()->eq('type', $qb->createNamedParameter($type)))
+			->orderBy('table_id')
+			->addOrderBy('id');
+		return array_values($this->findEntities($qb));
+	}
+
+	/**
 	 * @param integer $tableID
 	 * @return array
 	 * @throws Exception
