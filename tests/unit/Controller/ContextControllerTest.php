@@ -51,6 +51,20 @@ final class ContextControllerTest extends TestCase {
 		$this->assertArrayHasKey('message', $response->getData());
 	}
 
+	public function testACreateThatSucceededAnswersTheCreatedApplicationWhenTheReadAfterItFails(): void {
+		$context = new Application();
+		$context->setId(5);
+		$context->setName('Intake');
+		$contextService = $this->createMock(ApplicationService::class);
+		$contextService->expects($this->once())->method('create')->willReturn($context);
+		$contextService->method('findById')->willThrowException(new InternalError('The read failed.'));
+
+		$response = $this->controller($contextService, $this->createMock(IDBConnection::class))->create('Intake', 'star');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([5, 'Intake'], [$response->getData()['id'], $response->getData()['name']]);
+	}
+
 	public static function refusedImports(): array {
 		return [
 			'a bad request' => [new BadRequestError('Invalid tables structure provided.'), Http::STATUS_BAD_REQUEST],

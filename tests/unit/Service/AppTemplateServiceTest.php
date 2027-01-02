@@ -129,6 +129,14 @@ class AppTemplateServiceTest extends TestCase {
 		$this->assertSame(2, $this->service->deleteForUser('alice'));
 	}
 
+	public function testOnlyAnAdminListsEveryTemplate(): void {
+		$this->mapper->method('findAllListed')->willReturn([$this->template(3, 'alice'), $this->template(4, 'bob')]);
+
+		$this->assertSame([3, 4], array_column($this->service->findAll('admin'), 'id'));
+		$this->expectException(PermissionError::class);
+		$this->service->findAll('alice');
+	}
+
 	public function testAnAdminMakesATemplateInstanceWide(): void {
 		$template = $this->template(3, 'alice');
 		$this->mapper->method('findById')->with(3)->willReturn($template);

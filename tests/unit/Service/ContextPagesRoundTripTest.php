@@ -97,6 +97,7 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 		$this->viewMapper = $this->createMock(ViewMapper::class);
 		$menuItemMapper = new MenuItemMapper($this->connectionAdapter);
 		$this->menuService = new MenuService($this->contextMapper, new ApplicationNodeRelationMapper($this->connectionAdapter), $menuItemMapper, $this->permissionsService, $this->tableMapper, $this->viewMapper, $this->connectionAdapter, $l10n, $this->createMock(IGroupManager::class), $this->createMock(UserHelper::class), new \OCA\Tables\Db\PageMapper($this->connectionAdapter));
+		$columnMapper = new \OCA\Tables\Db\ColumnMapper($this->connectionAdapter, $this->createMock(LoggerInterface::class));
 		$this->service = new ApplicationService(
 			$this->contextMapper,
 			$this->nodeRelMapper,
@@ -114,13 +115,13 @@ class ContextPagesRoundTripTest extends DatabaseTestCase {
 			$this->tableMapper,
 			$this->viewMapper,
 			$this->widgetService,
-			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), new \OCA\Tables\Service\WidgetFilterConverter(new ApplicationNodeRelationMapper($this->connectionAdapter), new \OCA\Tables\Db\ColumnMapper($this->connectionAdapter, $this->createMock(LoggerInterface::class)), $this->viewMapper)),
+			new GridWidgetTypes($l10n, $this->createMock(ISecureRandom::class), new \OCA\Tables\Service\WidgetFilterConverter(new ApplicationNodeRelationMapper($this->connectionAdapter), $columnMapper, $this->viewMapper)),
 			$menuItemMapper,
 			$this->menuService,
 			$this->settingsService = $this->createMock(ApplicationSettingsService::class),
 			$this->createMock(ApplicationPreferencesService::class),
 			$this->createMock(PageFilterService::class),
-			$this->createMock(\OCA\Tables\Db\ColumnMapper::class),
+			$columnMapper,
 		);
 	}
 
