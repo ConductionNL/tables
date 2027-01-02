@@ -8,6 +8,7 @@ import { test, expect } from '../support/fixtures'
 import { createRandomUser, ocsRequest, type TestUser } from '../support/api'
 import { login } from '../support/login'
 import { createContext } from '../support/commands'
+import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/layout'
 
 // Acceptance path 1: create an application, open it at its address, see its pages as the
 // navigation, and the first page opens. Each test seeds its own users, tables and applications.
@@ -52,13 +53,16 @@ async function openAtAddress(page: Page, contextId: number) {
 // The entry of an application in the Nextcloud app list; from Nextcloud 34 it sits in the waffle popover
 async function appMenuEntry(page: Page, title: string) {
 	const waffle = page.locator('button.app-menu__waffle')
-	if (await waffle.isVisible().catch(() => false)) {
+	const appList = page.locator('nav[aria-label="Applications menu"]')
+	// The header mounts after the page loads, so wait for either menu before choosing
+	await expect(waffle.or(appList).first()).toBeVisible({ timeout: 30000 })
+	if (await waffle.isVisible()) {
 		if (await waffle.getAttribute('aria-expanded').catch(() => null) !== 'true') {
 			await waffle.click()
 		}
 		return page.locator(`.app-menu__grid .app-item[title="${title}"]`)
 	}
-	return page.locator('nav[aria-label="Applications menu"]').locator(`[title="${title}"]`)
+	return appList.locator(`[title="${title}"]`)
 }
 
 async function signedInPage(browser: Browser, baseURL: string | undefined, user: TestUser, width = 1280) {
@@ -66,11 +70,6 @@ async function signedInPage(browser: Browser, baseURL: string | undefined, user:
 	const page = await context.newPage()
 	await login(page, user)
 	return { context, page }
-}
-
-async function expectNoHorizontalScroll(page: Page) {
-	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-	expect(overflow, 'page scrolls sideways').toBeLessThanOrEqual(0)
 }
 
 async function expectInsideViewport(page: Page, selector: string) {
@@ -145,7 +144,15 @@ test.describe('Acceptance path 1: an application, its address, its navigation an
 		})
 		const contextId = (await res.json()).ocs.data.id
 		const pageId = await createPageViaApi(page.request, user, contextId, 'Shared page')
+		await ocsRequest(page.request, user, {
+			method: 'PATCH',
+			url: `${API}/contexts/${contextId}/pages/${pageId}?format=json`,
+			data: { version: 0, widgets: [{ type: 'text', title: 'For everyone', gridX: 0, gridY: 0, gridWidth: 6, gridHeight: 2, settings: { text: 'Kept' } }] },
+		})
 		await shareApplication(page.request, user, contextId, reader)
+		const before = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data
+		const widgetsBefore = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })).json()).ocs.data.widgets
+		expect(widgetsBefore.length, 'the page has a widget the reader could wipe').toBeGreaterThan(0)
 
 		const { context, page: readerPage } = await signedInPage(browser, baseURL, reader)
 		await openAtAddress(readerPage, contextId)
@@ -170,9 +177,12 @@ test.describe('Acceptance path 1: an application, its address, its navigation an
 			expect(response.status(), `${write.method} ${write.url} as a reader`).toBe(403)
 		}
 
-		// Nothing the reader tried changed the application
-		const after = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })
-		expect((await after.json()).ocs.data.name).toBe('path1 shared application')
+		// Nothing the reader tried changed the application: its name, its pages and the widgets of the page
+		const after = (await (await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}?format=json` })).json()).ocs.data
+		expect(after.name).toBe('path1 shared application')
+		expect(Object.keys(after.pages).sort()).toEqual(Object.keys(before.pages).sort())
+		const pageAfter = await ocsRequest(page.request, user, { method: 'GET', url: `${API}/contexts/${contextId}/pages/${pageId}?format=json` })
+		expect((await pageAfter.json()).ocs.data.widgets).toEqual(widgetsBefore)
 		await context.close()
 	})
 
@@ -189,14 +199,15 @@ test.describe('Acceptance path 1: an application, its address, its navigation an
 		const { context, page: narrow } = await signedInPage(browser, baseURL, user, 360)
 		await openAtAddress(narrow, contextId)
 		await expect(narrow.locator('[data-cy="startPageGrid"]')).toBeVisible()
-		await expectNoHorizontalScroll(narrow)
+		await expectNoSidewaysScroll(narrow)
+		await expectSidewaysCheckCanFail(narrow)
 		await expectInsideViewport(narrow, '[data-cy="contextPageBar"]')
 		await expectInsideViewport(narrow, '[data-cy="startPageGrid"]')
 
 		await narrow.locator('[data-cy="contextPageLink"]', { hasText: 'Narrow page' }).click()
 		await expect(narrow).toHaveURL(new RegExp(`page/${pageId}`))
 		await expect(narrow.locator('[data-cy="gridPage"]')).toBeVisible({ timeout: 30000 })
-		await expectNoHorizontalScroll(narrow)
+		await expectNoSidewaysScroll(narrow)
 		await context.close()
 	})
 })

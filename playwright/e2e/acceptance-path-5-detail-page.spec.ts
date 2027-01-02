@@ -7,6 +7,7 @@ import { request as apiRequest, type APIRequestContext, type Page } from '@playw
 import { test, expect } from '../support/fixtures'
 import { createRandomUser, uploadFile, type TestUser } from '../support/api'
 import { login } from '../support/login'
+import { expectNoSidewaysScroll, expectSidewaysCheckCanFail } from '../support/layout'
 
 // Acceptance path 5: one walk over a detail page. The open row shows its files, its audit
 // trail and the rows that relate to it, and two users see the same lock.
@@ -39,6 +40,13 @@ async function ocs(baseURL: string | undefined, user: TestUser, method: string, 
 	return { status: res.status(), data: body?.ocs ? body.ocs.data : body }
 }
 
+test.afterAll(async () => {
+	for (const context of userContexts.values()) {
+		await context.dispose()
+	}
+	userContexts.clear()
+})
+
 test.describe('Acceptance path 5: a detail page with files, audit trail, relations and a lock', () => {
 	test('the open row shows its files, activity and related rows, and two users see the lock', async ({ browser, baseURL, userPage: { page, user: owner } }) => {
 		const adminRequest = await apiRequest.newContext({ baseURL })
@@ -66,7 +74,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 
 		const context = await call('POST', '/contexts', { name: 'Permits', iconName: 'equalizer', nodes: [{ id: cases.id, type: 0, permissions: 15 }, { id: notes.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number, node_id: number }[]
-		const detailPage = await call('POST', `/contexts/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
+		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes.find(node => node.node_id === cases.id)!.id })
 		const share = await ocs(baseURL, owner, 'POST', '/shares', {
 			nodeId: context.id,
 			nodeType: 'context',
@@ -138,7 +146,7 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [title.id]: 'No attachment' } })
 		const context = await call('POST', '/contexts', { name: 'Requests app', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
 		const nodes = Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
-		const detailPage = await call('POST', `/contexts/${context.id}/detail-pages`, { title: 'Request', nodeRelId: nodes[0].id })
+		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Request', nodeRelId: nodes[0].id })
 
 		await page.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
 		await page.locator('[data-cy="detailPageActivity"]').click()
@@ -148,5 +156,95 @@ test.describe('Acceptance path 5: a detail page with files, audit trail, relatio
 		await sidebar.getByRole('tab', { name: 'Files' }).click()
 		await expect(sidebar.locator('[data-cy="rowFiles"]')).toHaveText('No files')
 		await expect(sidebar.locator('[data-cy="rowFile"]')).toHaveCount(0)
+	})
+
+	test('a reader may not take or release the lock or change the row, and nothing changes', async ({ baseURL, request, userPage: { user: owner } }) => {
+		const reader = await createRandomUser(request)
+		const call = async (method: string, path: string, data?: unknown) => {
+			const res = await ocs(baseURL, owner, method, '/api/2' + path, data)
+			expect(res.status, `${method} ${path}`).toBeLessThan(300)
+			return res.data
+		}
+		const table = await call('POST', '/tables', { title: 'Locked cases' })
+		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
+		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'Kept as it is' } })
+		const context = await call('POST', '/contexts', { name: 'Locks', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
+		const share = await ocs(baseURL, owner, 'POST', '/shares', {
+			nodeId: context.id,
+			nodeType: 'context',
+			receiver: reader.userId,
+			receiverType: 'user',
+			permissionRead: true,
+			permissionCreate: false,
+			permissionUpdate: false,
+			permissionDelete: false,
+			permissionManage: false,
+		}, '/index.php/apps/tables/api/1')
+		expect(share.status).toBe(200)
+
+		const rowPath = `/api/2/tables/${table.id}/rows/${row.id}`
+		expect((await ocs(baseURL, reader, 'GET', rowPath)).status, 'the reader reads the row').toBe(200)
+		expect((await ocs(baseURL, reader, 'POST', rowPath + '/lock')).status, 'take the lock as a reader').toBe(403)
+		expect((await ocs(baseURL, reader, 'PUT', rowPath, { data: [{ columnId: subject.id, value: 'Changed by a reader' }] })).status, 'change the row as a reader').toBe(403)
+		expect((await call('GET', `/tables/${table.id}/rows/${row.id}`)).lock ?? null, 'the reader took no lock').toBeNull()
+
+		// With the owner holding the lock, the reader may not release it either
+		await call('POST', `/tables/${table.id}/rows/${row.id}/lock`)
+		expect((await ocs(baseURL, reader, 'DELETE', rowPath + '/lock')).status, 'release the lock as a reader').toBe(403)
+
+		const after = await call('GET', `/tables/${table.id}/rows/${row.id}`)
+		expect(after.lock?.userId, 'the owner still holds the lock').toBe(owner.userId)
+		expect(JSON.stringify(after.data)).toContain('Kept as it is')
+		expect(JSON.stringify(after.data)).not.toContain('Changed by a reader')
+	})
+
+	test('at 360 px the detail page and its sidebar fit, with nothing scrolling sideways', async ({ browser, baseURL, userPage: { user } }) => {
+		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
+		const table = await call('POST', '/tables', { title: 'Narrow cases' })
+		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
+		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'A case on a phone' } })
+		const context = await call('POST', '/contexts', { name: 'Narrow permits', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
+		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })
+
+		const narrowContext = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 } })
+		const narrow = await narrowContext.newPage()
+		await login(narrow, user)
+		await narrow.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
+		const header = narrow.locator('[data-cy="detailPageHeader"]')
+		await expect(header.locator('[data-cy="detailPageRowTitle"]')).toHaveText('A case on a phone', { timeout: 30000 })
+		await expectNoSidewaysScroll(narrow)
+		await expectSidewaysCheckCanFail(narrow)
+		const headerBox = (await header.boundingBox())!
+		expect(headerBox.x).toBeGreaterThanOrEqual(0)
+		expect(headerBox.x + headerBox.width, 'the header is cut off').toBeLessThanOrEqual(361)
+		await narrowContext.close()
+	})
+
+	test('at 360 px the row sidebar of a detail page fits the screen', async ({ browser, baseURL, userPage: { user } }) => {
+		// Known defect: at 360 px the row sidebar opens 486 px wide beside the page and is cut off.
+		// This test turns red as an unexpected pass once the sidebar fits; then remove this line.
+		test.fail(true, 'the row sidebar is cut off at 360 px')
+		const call = (method: string, path: string, data?: unknown) => ocs(baseURL, user, method, '/api/2' + path, data).then(res => res.data)
+		const table = await call('POST', '/tables', { title: 'Narrow sidebar cases' })
+		const subject = await call('POST', '/columns/text', { baseNodeId: table.id, baseNodeType: 'table', title: 'Subject', subtype: 'line' })
+		const row = await call('POST', `/tables/${table.id}/rows`, { data: { [subject.id]: 'A case on a phone' } })
+		const context = await call('POST', '/contexts', { name: 'Narrow sidebar', iconName: 'equalizer', nodes: [{ id: table.id, type: 0, permissions: 15 }] })
+		const nodes = Object.values((await call('GET', `/contexts/${context.id}`)).nodes) as { id: number }[]
+		const detailPage = await call('POST', `/applications/${context.id}/detail-pages`, { title: 'Case', nodeRelId: nodes[0].id })
+
+		const narrowContext = await browser.newContext({ baseURL, viewport: { width: 360, height: 800 } })
+		const narrow = await narrowContext.newPage()
+		await login(narrow, user)
+		await narrow.goto(`/index.php/apps/tables/#/application/${context.id}/page/${detailPage.id}/row/${row.id}`)
+		await expect(narrow.locator('[data-cy="detailPageRowTitle"]')).toHaveText('A case on a phone', { timeout: 30000 })
+		await narrow.locator('[data-cy="detailPageActivity"]').click()
+		const sidebar = narrow.locator('[data-cy="detailRowSidebar"]')
+		await expect(sidebar.locator('[data-cy="rowActivity"]')).toBeVisible()
+		const sidebarBox = (await sidebar.boundingBox())!
+		expect(sidebarBox.x).toBeGreaterThanOrEqual(0)
+		expect(sidebarBox.x + sidebarBox.width, 'the sidebar is cut off').toBeLessThanOrEqual(361)
+		await expectNoSidewaysScroll(narrow)
+		await narrowContext.close()
 	})
 })
