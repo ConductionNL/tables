@@ -99,8 +99,8 @@ export default {
 			}
 
 			const text = (this.editValue ?? '').trim()
-			const newValue = text === '' ? null : JSON.stringify(JSON.parse(text))
-			if (newValue === (JsonColumn.toText(this.value) || null)) {
+			const newValue = text === '' ? null : JsonColumn.toCompactText(text)
+			if (newValue === (JsonColumn.toCompactText(JsonColumn.toText(this.value)) || null)) {
 				this.isEditing = false
 				return
 			}
