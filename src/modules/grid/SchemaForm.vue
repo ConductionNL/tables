@@ -26,6 +26,15 @@
 				:required="!!property.required"
 				:helper-text="property.hint"
 				@update:model-value="text => set(name, text)" />
+			<NcSelect v-else-if="property.type === 'dashboardwidget'"
+				class="schema-form__input"
+				:model-value="dashboardWidgetOption(value(name))"
+				:input-label="property.title"
+				:required="!!property.required"
+				:options="dashboardWidgets"
+				:loading="dashboardWidgetsLoading"
+				label="label"
+				@update:model-value="option => set(name, option?.value ?? '')" />
 			<NcTextArea v-else-if="property.type === 'text'"
 				class="schema-form__input"
 				:model-value="value(name)"
@@ -131,6 +140,8 @@
 </template>
 
 <script>
+import axios from '@nextcloud/axios'
+import { generateOcsUrl } from '@nextcloud/router'
 import { NcSelect, NcTextArea, NcTextField } from '@nextcloud/vue'
 import { translate as t } from '@nextcloud/l10n'
 import { listFields } from '../../shared/adapter/tablesSchema.js'
@@ -195,12 +206,17 @@ export default {
 		return {
 			fields: [],
 			fieldsLoading: false,
+			dashboardWidgets: [],
+			dashboardWidgetsLoading: false,
 		}
 	},
 	computed: {
 		// Whether a setting picks from the columns of the source, which are then read
 		hasFieldProperty() {
 			return Object.entries(this.properties).some(([name, property]) => property.type === 'field' || property.type === 'filter' || property.type === 'stats' || this.isFieldName(name, property))
+		},
+		hasDashboardWidgetProperty() {
+			return Object.values(this.properties).some(property => property.type === 'dashboardwidget')
 		},
 		// The columns of the source by the name a setting stores: the technical name, else the id
 		columnNameOptions() {
@@ -234,9 +250,43 @@ export default {
 			immediate: true,
 		},
 		hasFieldProperty: 'loadFields',
+		hasDashboardWidgetProperty: {
+			handler: 'loadDashboardWidgets',
+			immediate: true,
+		},
 	},
 	methods: {
 		t,
+		/**
+		 * Reads the Dashboard widgets a page can show, for a setting that names one
+		 */
+		async loadDashboardWidgets() {
+			if (!this.hasDashboardWidgetProperty) {
+				return
+			}
+			this.dashboardWidgetsLoading = true
+			try {
+				const response = await axios.get(generateOcsUrl('/apps/tables/api/2/dashboard-widgets'))
+				this.dashboardWidgets = response.data.ocs.data.map(widget => ({ value: widget.id, label: widget.title }))
+			} catch (error) {
+				console.error('Could not load the Dashboard widgets', error)
+				this.dashboardWidgets = []
+			} finally {
+				this.dashboardWidgetsLoading = false
+			}
+		},
+		/**
+		 * The option for a stored widget id; an id that is no longer offered still shows by its id
+		 *
+		 * @param {string} id the stored Dashboard widget id
+		 * @return {object|null} the select option
+		 */
+		dashboardWidgetOption(id) {
+			if (!id) {
+				return null
+			}
+			return this.dashboardWidgets.find(option => option.value === id) ?? { value: id, label: id }
+		},
 		/**
 		 * Reads the columns of the source for the field settings, without reading a row
 		 */

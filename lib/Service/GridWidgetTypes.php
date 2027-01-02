@@ -69,6 +69,7 @@ class GridWidgetTypes {
 	public const TYPE_QUICKLINKS = 'quicklinks';
 	public const TYPE_TILE = 'tile';
 	public const TYPE_MENU = 'menu';
+	public const TYPE_DASHBOARD = 'dashboard';
 	public const LINK_KINDS = ['page', 'table', 'view', 'url'];
 	public const LINK_HEIGHT = 1;
 	public const LINKS_HEIGHT = 4;
@@ -523,6 +524,22 @@ class GridWidgetTypes {
 					'link' => ['type' => 'link', 'title' => $this->l10n->t('Opens'), 'default' => [], 'required' => true],
 				],
 			],
+			self::TYPE_DASHBOARD => [
+				'type' => self::TYPE_DASHBOARD,
+				'title' => $this->l10n->t('Dashboard widget'),
+				'defaultWidth' => 4,
+				'defaultHeight' => 6,
+				'hasSource' => false,
+				'settings' => [
+					'widgetId' => ['type' => 'dashboardwidget', 'title' => $this->l10n->t('Dashboard widget'), 'default' => '', 'required' => true],
+					'limit' => ['type' => 'enum', 'title' => $this->l10n->t('Items shown'), 'default' => '7', 'options' => [
+						['value' => '3', 'label' => '3'],
+						['value' => '5', 'label' => '5'],
+						['value' => '7', 'label' => '7'],
+						['value' => '10', 'label' => '10'],
+					]],
+				],
+			],
 			self::TYPE_MENU => [
 				'type' => self::TYPE_MENU,
 				'title' => $this->l10n->t('Menu'),
@@ -797,7 +814,7 @@ class GridWidgetTypes {
 		return match ($property['type']) {
 			'filterGroups' => $this->sanitizeFilterGroups($label, $value),
 			'table' => $this->sanitizeTextTable($label, $value, $property['required'] ?? false),
-			'string', 'text' => $this->sanitizeText($label, $value, $property['required'] ?? false),
+			'string', 'text', 'dashboardwidget' => $this->sanitizeText($label, $value, $property['required'] ?? false),
 			'file' => $this->sanitizeFileId($label, $value, $property['required'] ?? false),
 			'url' => $this->sanitizeUrl($label, $value),
 			'enum' => $this->sanitizeEnum($label, $value, array_column($property['options'] ?? [], 'value')),
