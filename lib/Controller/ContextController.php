@@ -134,7 +134,13 @@ class ContextController extends AOCSController {
 				$slug,
 			);
 			// The answer has the shape of the read, so a client reads both the same way
-			return new DataResponse($this->contextService->findById($context->getId(), $this->userId)->jsonSerialize());
+			try {
+				return new DataResponse($this->contextService->findById($context->getId(), $this->userId)->jsonSerialize());
+			} catch (Exception|InternalError|NotFoundError $e) {
+				// The create succeeded: answering an error would make the client retry and create a second application
+				$this->logger->error('The application was created, but reading it back failed: ' . $e->getMessage(), ['exception' => $e]);
+				return new DataResponse($context->jsonSerialize());
+			}
 		} catch (Exception|InternalError|NotFoundError $e) {
 			return $this->handleError($e);
 		} catch (PermissionError $e) {

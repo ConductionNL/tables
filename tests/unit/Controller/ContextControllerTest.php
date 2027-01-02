@@ -41,6 +41,22 @@ final class ContextControllerTest extends TestCase {
 		$this->assertSame(['Intake', $skipped], [$response->getData()['name'], $response->getData()['menuSkipped']]);
 	}
 
+	public function testACreateThatSucceededAnswersSuccessWhenReadingItBackFails(): void {
+		$context = new Application();
+		$context->setId(11);
+		$context->setName('Intake');
+		$contextService = $this->createMock(ApplicationService::class);
+		$contextService->method('create')->willReturn($context);
+		$contextService->method('findById')->willThrowException(new InternalError('The read failed.'));
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('error');
+
+		$response = $this->controller($contextService, $this->createMock(IDBConnection::class), $logger)->create('Intake', 'equalizer');
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([11, 'Intake'], [$response->getData()['id'], $response->getData()['name']]);
+	}
+
 	public static function refusedImports(): array {
 		return [
 			'a bad request' => [new BadRequestError('Invalid tables structure provided.'), Http::STATUS_BAD_REQUEST],
@@ -76,10 +92,10 @@ final class ContextControllerTest extends TestCase {
 		$this->assertSame('The table to modify is not here.', $response->getData()['message']);
 	}
 
-	private function controller(ApplicationService $contextService, IDBConnection $db): ContextController {
+	private function controller(ApplicationService $contextService, IDBConnection $db, ?LoggerInterface $logger = null): ContextController {
 		return new ContextController(
 			$this->createMock(IRequest::class),
-			$this->createMock(LoggerInterface::class),
+			$logger ?? $this->createMock(LoggerInterface::class),
 			$this->createMock(IL10N::class),
 			'user-1',
 			$contextService,
