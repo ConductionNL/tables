@@ -33,6 +33,9 @@ class RowCellFileMapper extends RowCellMapperSuper {
 		parent::__construct($db, $this->table, RowCellFile::class);
 	}
 
+	/** @var array<string, array{id: int, name: string, mimetype: string}|array{accessible: false}> */
+	private array $presented = [];
+
 	/**
 	 * The file with its name and mime type; {accessible: false} when the current user may not
 	 * read it or it no longer exists, so neither the name nor the id is given away; null for
@@ -44,12 +47,28 @@ class RowCellFileMapper extends RowCellMapperSuper {
 		if ($row['value'] === null || $row['value'] === '') {
 			return null;
 		}
-		$nodeId = (int)$row['value'];
-		$user = $this->userSession->getUser();
-		if ($user === null) {
+		return $this->present((int)$row['value'], $this->userSession->getUser()?->getUID());
+	}
+
+	/**
+	 * A stored node id as the given user reads it: the file with its name and mime type, or
+	 * {accessible: false} when the user may not read it, it no longer exists or there is no user.
+	 * Each node is looked up once per user and request.
+	 *
+	 * @return array{id: int, name: string, mimetype: string}|array{accessible: false}
+	 */
+	public function present(int $nodeId, ?string $userId): array {
+		if ($userId === null || $userId === '') {
 			return RowCellFile::NO_ACCESS;
 		}
-		$node = $this->rootFolder->getUserFolder($user->getUID())->getFirstNodeById($nodeId);
+		return $this->presented[$userId . '/' . $nodeId] ??= $this->lookUp($nodeId, $userId);
+	}
+
+	/**
+	 * @return array{id: int, name: string, mimetype: string}|array{accessible: false}
+	 */
+	private function lookUp(int $nodeId, string $userId): array {
+		$node = $this->rootFolder->getUserFolder($userId)->getFirstNodeById($nodeId);
 		if ($node === null || !$node->isReadable()) {
 			return RowCellFile::NO_ACCESS;
 		}

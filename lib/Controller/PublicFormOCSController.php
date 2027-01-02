@@ -11,6 +11,7 @@ namespace OCA\Tables\Controller;
 
 use OCA\Tables\Db\Row2Mapper;
 use OCA\Tables\Db\RowCellTagMapper;
+use OCA\Tables\Db\Share;
 use OCA\Tables\Errors\BadRequestError;
 use OCA\Tables\Errors\InternalError;
 use OCA\Tables\Errors\NotFoundError;
@@ -69,7 +70,7 @@ class PublicFormOCSController extends AOCSController {
 	public function submit(string $token, mixed $data): DataResponse {
 		try {
 			$share = $this->shareService->findByToken(new ShareToken($token));
-			$this->row2Mapper->setUserId('public-' . $token);
+			$this->row2Mapper->setUserId(Share::ROW_AUTHOR_FORM);
 
 			if (is_string($data)) {
 				$data = json_decode($data, true);

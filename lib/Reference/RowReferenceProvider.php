@@ -21,7 +21,9 @@ use OCA\Tables\Service\TableService;
 use OCP\Collaboration\Reference\IReference;
 use OCP\Collaboration\Reference\IReferenceProvider;
 use OCP\Collaboration\Reference\Reference;
+use OCP\IL10N;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -41,6 +43,8 @@ class RowReferenceProvider implements IReferenceProvider {
 		private readonly RowService $rowService,
 		private readonly TableService $tableService,
 		private readonly ColumnService $columnService,
+		private readonly IUserManager $userManager,
+		private readonly IL10N $l10n,
 		private readonly LoggerInterface $logger,
 		private readonly ?string $userId,
 	) {
@@ -58,7 +62,7 @@ class RowReferenceProvider implements IReferenceProvider {
 		[$contextId, $pageId, $rowId] = $ids;
 		try {
 			$this->contextService->findById($contextId, $this->userId, false);
-			$page = $this->pageService->find($contextId, $pageId);
+			$page = $this->pageService->find($contextId, $pageId, $this->userId);
 			if (($page['pageType'] ?? null) !== Page::TYPE_DETAIL || ($page['nodeRelId'] ?? null) === null) {
 				return null;
 			}
@@ -88,7 +92,7 @@ class RowReferenceProvider implements IReferenceProvider {
 			'tableTitle' => $table->getTitle(),
 			'rowId' => $rowId,
 			'ownership' => $row->getCreatedBy() ?? '',
-			'ownerDisplayName' => $row->getCreatedBy() ?? '',
+			'ownerDisplayName' => $this->ownerDisplayName($row),
 			'lastEditAt' => $row->getLastEditAt(),
 		]);
 		return $reference;
@@ -116,7 +120,15 @@ class RowReferenceProvider implements IReferenceProvider {
 	}
 
 	/**
-	 * The first one-line text value of the row, or "Row <id>".
+	 * The display name of the user who created the row, or their user id when the account is gone.
+	 */
+	private function ownerDisplayName(Row2 $row): string {
+		$owner = $row->getCreatedBy() ?? '';
+		return $owner === '' ? '' : ($this->userManager->getDisplayName($owner) ?? $owner);
+	}
+
+	/**
+	 * The first one-line text value of the row, or "Row <id>" in the user's language.
 	 */
 	private function rowTitle(Row2 $row, int $tableId): string {
 		$values = [];
@@ -129,6 +141,6 @@ class RowReferenceProvider implements IReferenceProvider {
 				return trim($value);
 			}
 		}
-		return 'Row ' . $row->getId();
+		return $this->l10n->t('Row %s', [(string)$row->getId()]);
 	}
 }

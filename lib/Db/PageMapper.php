@@ -7,6 +7,7 @@
 
 namespace OCA\Tables\Db;
 
+use OCA\Tables\AppInfo\Application as AppInfo;
 use OCA\Tables\Model\FormConfig;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -177,7 +178,7 @@ class PageMapper extends QBMapper {
 	/**
 	 * Takes a column out of every form that lists it. A step left without columns goes,
 	 * and a form left without any column is cleared, so its page shows an empty state
-	 * until a builder fills it again.
+	 * until a builder fills it again. A stored form that no longer reads is left as it is.
 	 *
 	 * @throws Exception
 	 */
@@ -196,8 +197,8 @@ class PageMapper extends QBMapper {
 			->set('form_config', $update->createParameter('form'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		foreach ($candidates as $candidate) {
-			$form = FormConfig::fromJson((string)$candidate['form_config']);
-			if (!in_array($columnId, $form->getColumnIds(), true)) {
+			$form = FormConfig::decode((string)$candidate['form_config']);
+			if ($form === null || !in_array($columnId, $form->getColumnIds(), true)) {
 				continue;
 			}
 			$remaining = $form->withoutColumns([$columnId]);
@@ -208,17 +209,22 @@ class PageMapper extends QBMapper {
 	}
 
 	/**
-	 * List pages that have list settings of their own.
+	 * List pages that have list settings of their own; with a column id, only those whose
+	 * stored settings may name that column.
 	 *
 	 * @return list<Page>
 	 * @throws Exception
 	 */
-	public function findListPagesWithSettings(): array {
+	public function findListPagesWithSettings(?int $mentioningColumnId = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')
 			->from($this->table)
 			->where($qb->expr()->eq('page_type', $qb->createNamedParameter(Page::TYPE_LIST)))
 			->andWhere($qb->expr()->isNotNull('list_settings'));
+		if ($mentioningColumnId !== null) {
+			// a cheap first cut on the stored JSON; the caller checks the settings themselves
+			$qb->andWhere($qb->expr()->like('list_settings', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter((string)$mentioningColumnId) . '%')));
+		}
 
 		return $this->findEntities($qb);
 	}
@@ -269,17 +275,31 @@ class PageMapper extends QBMapper {
 	 * @throws Exception
 	 */
 	public function findGroupsByContextId(int $contextId): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->select('id', 'visible_groups')
-			->from($this->table)
-			->where($qb->expr()->eq('context_id', $qb->createNamedParameter($contextId, IQueryBuilder::PARAM_INT)))
-			->andWhere($qb->expr()->isNotNull('visible_groups'));
+		return $this->findGroupsByContextIds([$contextId])[$contextId] ?? [];
+	}
+
+	/**
+	 * The stored groups of the limited pages of several applications, in one query per
+	 * {@see AppInfo::MAX_IN_PARAMETERS} applications.
+	 *
+	 * @param list<int> $contextIds
+	 * @return array<int, array<int, string>> stored JSON list by page id, by application id; applications without limited pages are left out
+	 * @throws Exception
+	 */
+	public function findGroupsByContextIds(array $contextIds): array {
 		$groups = [];
-		$result = $qb->executeQuery();
-		while ($row = $result->fetch()) {
-			$groups[(int)$row['id']] = (string)$row['visible_groups'];
+		foreach (array_chunk($contextIds, AppInfo::MAX_IN_PARAMETERS) as $chunk) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'context_id', 'visible_groups')
+				->from($this->table)
+				->where($qb->expr()->in('context_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+				->andWhere($qb->expr()->isNotNull('visible_groups'));
+			$result = $qb->executeQuery();
+			while ($row = $result->fetch()) {
+				$groups[(int)$row['context_id']][(int)$row['id']] = (string)$row['visible_groups'];
+			}
+			$result->closeCursor();
 		}
-		$result->closeCursor();
 		return $groups;
 	}
 

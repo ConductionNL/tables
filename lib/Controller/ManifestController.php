@@ -24,8 +24,8 @@ use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
-use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Http\StreamResponse;
 use OCP\IL10N;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
@@ -89,19 +89,22 @@ class ManifestController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 *
-	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.nextcloud.tables.app+zip', array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
+	 * @return StreamResponse<Http::STATUS_OK, array{Content-Type: 'application/vnd.nextcloud.tables.app+zip'}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_NOT_FOUND|Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: the application as an application file (a ZIP)
-	 * 400: The application could not be exported
+	 * 400: The application could not be exported, for example because its ZIP would exceed a size limit of the import
 	 * 403: No permissions
 	 * 404: Not found
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	public function exportArchive(int $contextId): DataDownloadResponse|DataResponse {
+	public function exportArchive(int $contextId): StreamResponse|DataResponse {
 		try {
-			['name' => $name, 'contents' => $contents] = $this->archiveService->exportFile($contextId, $this->userId);
-			return new DataDownloadResponse($contents, $name, ApplicationArchiveLayout::MIME_TYPE);
+			['name' => $name, 'stream' => $stream, 'size' => $size] = $this->archiveService->exportFile($contextId, $this->userId);
+			$response = new StreamResponse($stream, Http::STATUS_OK, ['Content-Type' => ApplicationArchiveLayout::MIME_TYPE]);
+			$response->addHeader('Content-Disposition', ApplicationArchiveLayout::contentDisposition($name));
+			$response->addHeader('Content-Length', (string)$size);
+			return $response;
 		} catch (BadRequestError $e) {
 			return $this->handleBadRequestError($e);
 		} catch (PermissionError $e) {
@@ -122,8 +125,9 @@ class ManifestController extends AOCSController {
 	 * `absent`; an item that cannot be applied, such as a column whose type differs, is
 	 * `refuse` with a reason. `relations` lists relation columns whose target table is
 	 * neither in the manifest nor in the application. With `delete`, `absent` items would be
-	 * deleted and `breaks` lists the relation columns that would lose their target. With
-	 * `source=buildiq` the manifest is a buildiq application package, mapped first;
+	 * deleted and `breaks` lists the relation columns that would lose their target, the links
+	 * that would, and the deleted tables other applications hold; the start page is never
+	 * deleted. With `source=buildiq` the manifest is a buildiq application package, mapped first;
 	 * `dropped` then lists what Tables leaves out.
 	 *
 	 * @param int $contextId ID of the application

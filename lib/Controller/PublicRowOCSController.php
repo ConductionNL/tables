@@ -37,7 +37,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * @psalm-import-type TablesPublicRow from ResponseDefinitions
- * @psalm-import-type TablesRowLock from ResponseDefinitions
+ * @psalm-import-type TablesPublicRowLock from ResponseDefinitions
  */
 class PublicRowOCSController extends AOCSController {
 
@@ -129,7 +129,7 @@ class PublicRowOCSController extends AOCSController {
 		try {
 			$shareToken = new ShareToken($token);
 			$share = $this->rowShare($shareToken);
-			$this->row2Mapper->setUserId('public-' . $token);
+			$this->row2Mapper->setUserId(Share::ROW_AUTHOR_LINK);
 
 			if (!$share->getPermissionCreate()) {
 				return $this->handlePermissionError(new PermissionError('No create permission on this share'));
@@ -173,13 +173,13 @@ class PublicRowOCSController extends AOCSController {
 	 * @param string $token The share token
 	 * @param int $rowId The row identifier
 	 * @param string|array<string, mixed> $data An array containing the column identifiers and their values
-	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_BAD_REQUEST|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesPublicRowLock}, array{}>
 	 *
 	 * 200: Row updated
 	 * 400: Invalid request parameters
 	 * 403: No permissions
 	 * 404: Not found
-	 * 423: The row is locked by a user
+	 * 423: The row is being edited by someone else
 	 * 500: Internal error
 	 */
 	#[PublicPage]
@@ -191,7 +191,7 @@ class PublicRowOCSController extends AOCSController {
 		try {
 			$shareToken = new ShareToken($token);
 			$share = $this->rowShare($shareToken);
-			$this->row2Mapper->setUserId('public-' . $token);
+			$this->row2Mapper->setUserId(Share::ROW_AUTHOR_LINK);
 
 			if (!$share->getPermissionUpdate()) {
 				return $this->handlePermissionError(new PermissionError('No update permission on this share'));
@@ -214,7 +214,7 @@ class PublicRowOCSController extends AOCSController {
 			$row = $this->rowService->updateSet($rowId, $viewId, $data, '', $tableId);
 			return new DataResponse($this->rowService->formatRowsForPublicShare([$row])[0]);
 		} catch (RowLockedError $e) {
-			return $this->handleRowLockedError($e);
+			return $this->handlePublicRowLockedError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {
@@ -231,12 +231,12 @@ class PublicRowOCSController extends AOCSController {
 	 *
 	 * @param string $token The share token
 	 * @param int $rowId The row identifier
-	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesRowLock}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesPublicRow, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_LOCKED, array{message: string, lock: TablesPublicRowLock}, array{}>
 	 *
 	 * 200: Row deleted
 	 * 403: No permissions
 	 * 404: Not found
-	 * 423: The row is locked by a user
+	 * 423: The row is being edited by someone else
 	 * 500: Internal error
 	 */
 	#[PublicPage]
@@ -248,7 +248,7 @@ class PublicRowOCSController extends AOCSController {
 		try {
 			$shareToken = new ShareToken($token);
 			$share = $this->rowShare($shareToken);
-			$this->row2Mapper->setUserId('public-' . $token);
+			$this->row2Mapper->setUserId(Share::ROW_AUTHOR_LINK);
 
 			if (!$share->getPermissionDelete()) {
 				return $this->handlePermissionError(new PermissionError('No delete permission on this share'));
@@ -264,7 +264,7 @@ class PublicRowOCSController extends AOCSController {
 			$row = $this->rowService->delete($rowId, $viewId, '', $tableId);
 			return new DataResponse($this->rowService->formatRowsForPublicShare([$row])[0]);
 		} catch (RowLockedError $e) {
-			return $this->handleRowLockedError($e);
+			return $this->handlePublicRowLockedError($e);
 		} catch (PermissionError $e) {
 			return $this->handlePermissionError($e);
 		} catch (NotFoundError $e) {

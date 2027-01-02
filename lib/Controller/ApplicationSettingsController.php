@@ -27,7 +27,7 @@ use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
 /**
- * @psalm-import-type TablesContextSettings from ResponseDefinitions
+ * @psalm-import-type TablesApplicationSettings from ResponseDefinitions
  */
 class ApplicationSettingsController extends AOCSController {
 	public function __construct(
@@ -44,7 +44,7 @@ class ApplicationSettingsController extends AOCSController {
 	 * [api v2] Get the settings of an application with their schema
 	 *
 	 * @param int $contextId ID of the application
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Settings returned, empty when the application declares none
 	 * 403: No permissions
@@ -52,8 +52,7 @@ class ApplicationSettingsController extends AOCSController {
 	 */
 	#[NoAdminRequired]
 	#[RequirePermission(permission: Application::PERMISSION_READ, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'GET', url: '/api/2/contexts/{contextId}/settings', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/settings', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'GET', url: '/api/2/applications/{contextId}/settings', requirements: ['contextId' => '\d+'])]
 	public function show(int $contextId): DataResponse {
 		try {
 			return new DataResponse($this->settingsService->get($contextId, $this->userId));
@@ -74,7 +73,7 @@ class ApplicationSettingsController extends AOCSController {
 	 *
 	 * @param int $contextId ID of the application
 	 * @param array<string, mixed> $schema The schema of the settings
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Schema stored
 	 * 400: Invalid schema
@@ -84,8 +83,7 @@ class ApplicationSettingsController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/settings/schema', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/settings/schema', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/settings/schema', requirements: ['contextId' => '\d+'])]
 	public function updateSchema(int $contextId, array $schema): DataResponse {
 		try {
 			return new DataResponse($this->settingsService->setSchema($contextId, $schema, $this->userId));
@@ -103,11 +101,11 @@ class ApplicationSettingsController extends AOCSController {
 	/**
 	 * [api v2] Change the settings of an application
 	 *
-	 * The values replace the stored ones and must match the declared schema.
+	 * The given values are saved over the stored ones: a setting left out keeps its value and null removes it. The result must match the declared schema.
 	 *
 	 * @param int $contextId ID of the application
-	 * @param array<string, mixed> $values All settings, by name
-	 * @return DataResponse<Http::STATUS_OK, TablesContextSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
+	 * @param array<string, mixed> $values Settings to change, by name; null removes one
+	 * @return DataResponse<Http::STATUS_OK, TablesApplicationSettings, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>
 	 *
 	 * 200: Settings stored
 	 * 400: A value that the schema does not declare or allow, or a missing required setting
@@ -117,8 +115,7 @@ class ApplicationSettingsController extends AOCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 20, period: 60)]
 	#[RequirePermission(permission: Application::PERMISSION_MANAGE, type: 'context', idParam: 'contextId')]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/contexts/{contextId}/settings/values', requirements: ['contextId' => '\d+'])]
-	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/settings/values', requirements: ['contextId' => '\d+'], postfix: 'application')]
+	#[ApiRoute(verb: 'PUT', url: '/api/2/applications/{contextId}/settings/values', requirements: ['contextId' => '\d+'])]
 	public function updateValues(int $contextId, array $values): DataResponse {
 		try {
 			return new DataResponse($this->settingsService->setValues($contextId, $values, $this->userId));
