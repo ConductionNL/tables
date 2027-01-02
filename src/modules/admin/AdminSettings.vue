@@ -19,6 +19,7 @@
 			</NcButton>
 		</form>
 	</NcSettingsSection>
+	<AdminTemplates />
 </template>
 
 <script>
@@ -30,11 +31,13 @@ import { translate as t } from '@nextcloud/l10n'
 import { generateOcsUrl } from '@nextcloud/router'
 import { rowsPagingThreshold } from '../../shared/utils/rowsPaging.js'
 import '@nextcloud/password-confirmation/style.css'
+import AdminTemplates from './AdminTemplates.vue'
 
 export default {
 	name: 'AdminSettings',
 
 	components: {
+		AdminTemplates,
 		NcButton,
 		NcSettingsSection,
 		NcTextField,
