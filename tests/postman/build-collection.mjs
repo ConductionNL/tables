@@ -576,6 +576,48 @@ status(404);
 
 journeys.push(folder('6 Reader reads and is refused every change', 'The reader has the application read only and is not in the group the extra page is limited to.', [
 	whoami('reader'),
+	step('The builder saves the application as a template of their own', 'builder', 'POST', `${API}/applications/{{appId}}/templates?format=json`, {
+		body: { name: 'Private copy' },
+		test: `
+status(200);
+set('privateTemplateId', String(res.id));
+pm.test('the template is not instance-wide and copies no rows', () => pm.expect([res.instanceWide, res.hasRows]).to.eql([false, false]));
+`,
+	}),
+	step('The reader may not save the application as a template', 'reader', 'POST', `${API}/applications/{{appId}}/templates?format=json`, {
+		body: { name: 'Taken over' },
+		test: `
+refused([403]);
+`,
+	}),
+	step('The template of the builder is not listed for the reader', 'reader', 'GET', `${API}/templates?format=json`, {
+		test: `
+status(200);
+pm.test('the private template is left out', () => pm.expect(res.map(t => t.id)).to.not.include(Number(pm.collectionVariables.get('privateTemplateId'))));
+`,
+	}),
+	step('The reader may not create an application from the template of the builder', 'reader', 'POST', `${API}/templates/{{privateTemplateId}}/applications?format=json`, {
+		body: {},
+		test: `
+refused([404]);
+`,
+	}),
+	step('The reader may not delete the template of the builder', 'reader', 'DELETE', `${API}/templates/{{privateTemplateId}}?format=json`, {
+		test: `
+refused([404]);
+`,
+	}),
+	step('The reader may not make a template instance-wide', 'reader', 'PUT', `${API}/templates/{{privateTemplateId}}/instance-wide?format=json`, {
+		body: { instanceWide: true },
+		test: `
+refused([403]);
+`,
+	}),
+	step('The builder deletes the template', 'builder', 'DELETE', `${API}/templates/{{privateTemplateId}}?format=json`, {
+		test: `
+status(200);
+`,
+	}),
 	step('The application is in the list of the reader', 'reader', 'GET', `${API}/applications?format=json`, {
 		test: `
 status(200);
