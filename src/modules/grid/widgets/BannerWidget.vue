@@ -17,9 +17,9 @@
 
 <script>
 import { translate as t } from '@nextcloud/l10n'
-import { generateUrl } from '@nextcloud/router'
+import { generateUrl, getRootUrl } from '@nextcloud/router'
 import { NcButton, NcNoteCard } from '@nextcloud/vue'
-import { widgetLink } from '../widgetLink.js'
+import { serverPath, widgetLink } from '../widgetLink.js'
 
 // The types of a note card, so the banner stays readable in light, dark and high contrast
 const VARIANTS = ['info', 'success', 'warning', 'error', 'neutral']
@@ -57,7 +57,7 @@ export default {
 			return this.link !== null
 		},
 		linkUrl() {
-			return this.link === null ? null : (this.link.external ? this.link.url : generateUrl(this.link.url))
+			return this.link === null ? null : (this.link.external ? this.link.url : generateUrl(serverPath(this.link.url, getRootUrl())))
 		},
 	},
 }
