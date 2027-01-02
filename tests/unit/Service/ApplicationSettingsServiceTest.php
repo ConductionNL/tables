@@ -130,7 +130,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, $schema, 'owner');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
 	}
 
 	public function testAMemberReadsTheSettings(): void {
@@ -139,8 +139,8 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->get(3, 'reader');
 
-		$this->assertSame(['contact' => 'a@b.nl'], $result['values']);
-		$this->assertSame('object', $result['schema']['type']);
+		$this->assertEquals((object)['contact' => 'a@b.nl'], $result['values']);
+		$this->assertSame('object', $result['schema']->type);
 	}
 
 	public function testSomeoneWhoCannotOpenTheApplicationGetsNotFound(): void {
@@ -182,7 +182,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['contact' => 'info@example.org', 'defaultView' => 'view_2'], 'manager');
 
-		$this->assertSame('view_2', $result['values']['defaultView']);
+		$this->assertSame('view_2', $result['values']->defaultView);
 	}
 
 	public function testAManagerCreatesTheFirstSchema(): void {
@@ -196,7 +196,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setSchema(3, self::SCHEMA, 'manager');
 
-		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys($result['schema']['properties']));
+		$this->assertSame(['contact', 'defaultView', 'maxOpen'], array_keys(get_object_vars($result['schema']->properties)));
 	}
 
 	public static function invalidValues(): array {
@@ -217,7 +217,7 @@ class ApplicationSettingsServiceTest extends TestCase {
 
 		$result = $this->service->setValues(3, ['maxOpen' => 50, 'defaultView' => null], 'manager');
 
-		$this->assertSame(['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
+		$this->assertEquals((object)['contact' => 'a@b.nl', 'maxOpen' => 50], $result['values']);
 	}
 
 	/**
