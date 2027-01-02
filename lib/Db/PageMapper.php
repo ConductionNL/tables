@@ -177,7 +177,7 @@ class PageMapper extends QBMapper {
 	/**
 	 * Takes a column out of every form that lists it. A step left without columns goes,
 	 * and a form left without any column is cleared, so its page shows an empty state
-	 * until a builder fills it again.
+	 * until a builder fills it again. A stored form that no longer reads is left as it is.
 	 *
 	 * @throws Exception
 	 */
@@ -196,8 +196,8 @@ class PageMapper extends QBMapper {
 			->set('form_config', $update->createParameter('form'))
 			->where($update->expr()->eq('id', $update->createParameter('id')));
 		foreach ($candidates as $candidate) {
-			$form = FormConfig::fromJson((string)$candidate['form_config']);
-			if (!in_array($columnId, $form->getColumnIds(), true)) {
+			$form = FormConfig::decode((string)$candidate['form_config']);
+			if ($form === null || !in_array($columnId, $form->getColumnIds(), true)) {
 				continue;
 			}
 			$remaining = $form->withoutColumns([$columnId]);
